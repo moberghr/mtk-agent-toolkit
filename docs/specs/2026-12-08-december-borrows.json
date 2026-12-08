@@ -1,0 +1,419 @@
+{
+  "slug": "december-borrows",
+  "date": "2026-12-08",
+  "scope": "new-feature",
+  "security_impact": "none",
+  "change_manifest": [
+    {
+      "path": "scripts/review-receipt.sh",
+      "action": "modify",
+      "purpose": "R0 #154 Windows guards (done) + R3.4 source python-resolve.sh"
+    },
+    {
+      "path": "tests/hooks/test-review-receipt.sh",
+      "action": "modify",
+      "purpose": "R0 simulated-Windows cases (done)"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "action": "modify",
+      "purpose": "Unreleased entries for R0-R9"
+    },
+    {
+      "path": ".gitattributes",
+      "action": "create",
+      "purpose": "R2.1 eol=lf"
+    },
+    {
+      "path": "scripts/validate-toolkit.sh",
+      "action": "modify",
+      "purpose": "R2.2 .gitattributes + CR-byte check"
+    },
+    {
+      "path": "tests/hooks/test-validate-toolkit-guards.sh",
+      "action": "modify",
+      "purpose": "R2.3 CRLF case"
+    },
+    {
+      "path": "hooks/lib/python-resolve.sh",
+      "action": "create",
+      "purpose": "R3.1-R3.3 interpreter resolver"
+    },
+    {
+      "path": "hooks/lib/hook-io.sh",
+      "action": "modify",
+      "purpose": "R3.4 source the resolver"
+    },
+    {
+      "path": "tests/hooks/test-python-resolve.sh",
+      "action": "create",
+      "purpose": "R3.5"
+    },
+    {
+      "path": ".claude/references/env-knobs.md",
+      "action": "modify",
+      "purpose": "R3.6 MTK_PYTHON_PROBE, R5.6 MTK_FAILURE_CRITIC, R9 link"
+    },
+    {
+      "path": ".claude/manifest.json",
+      "action": "modify",
+      "purpose": "entries for every new file"
+    },
+    {
+      "path": ".github/workflows/validate.yml",
+      "action": "modify",
+      "purpose": "R1.1-R1.4 Windows job, skip rule"
+    },
+    {
+      "path": "tests/hooks/test-windows-smoke.sh",
+      "action": "create",
+      "purpose": "R1.5"
+    },
+    {
+      "path": "tests/hooks/test-guard-crash.sh",
+      "action": "create",
+      "purpose": "R4"
+    },
+    {
+      "path": "hooks/failure-critic.sh",
+      "action": "create",
+      "purpose": "R5.1-R5.4"
+    },
+    {
+      "path": "hooks/hooks.json",
+      "action": "modify",
+      "purpose": "R5.1 PostToolUseFailure registration"
+    },
+    {
+      "path": "hooks/lib/hook_registry.py",
+      "action": "modify",
+      "purpose": "R5.6 rarity"
+    },
+    {
+      "path": "hooks/evidence-ledger.sh",
+      "action": "modify",
+      "purpose": "R5.5 reset on success"
+    },
+    {
+      "path": "tests/hooks/test-failure-critic.sh",
+      "action": "create",
+      "purpose": "R5.7"
+    },
+    {
+      "path": "tests/hooks/test-hooks-wiring.sh",
+      "action": "modify",
+      "purpose": "R5.6 expected table"
+    },
+    {
+      "path": "tests/hooks/test-mtk-doctor-liveness.sh",
+      "action": "modify",
+      "purpose": "R5.6 rarity derivation"
+    },
+    {
+      "path": ".claude/rules/hooks-and-scripts.md",
+      "action": "modify",
+      "purpose": "R5.6 S3.6 lists the new hook and lib"
+    },
+    {
+      "path": "scripts/mtk-doctor.sh",
+      "action": "modify",
+      "purpose": "R6 security checks"
+    },
+    {
+      "path": "tests/hooks/test-mtk-doctor-security.sh",
+      "action": "create",
+      "purpose": "R6.6"
+    },
+    {
+      "path": ".claude/agents/compliance-reviewer.md",
+      "action": "modify",
+      "purpose": "R7 changed-constants check"
+    },
+    {
+      "path": ".claude/references/implement-review-lanes.md",
+      "action": "modify",
+      "purpose": "R8 near-line dedupe"
+    },
+    {
+      "path": ".claude/references/review-finding-schema.md",
+      "action": "modify",
+      "purpose": "R8 near-line dedupe"
+    },
+    {
+      "path": ".claude/references/claude-code-token-knobs.md",
+      "action": "create",
+      "purpose": "R9"
+    },
+    {
+      "path": "README.md",
+      "action": "modify",
+      "purpose": "only if validate-toolkit coverage checks require the new hook/reference to be named"
+    },
+    {
+      "path": "docs/agent-routing-guide.md",
+      "action": "modify",
+      "purpose": "only if it enumerates registered hooks"
+    }
+  ],
+  "public_contracts": [
+    {
+      "kind": "handler",
+      "signature": "PostToolUseFailure matcher Bash -> hooks/failure-critic.sh (advisory additionalContext; MTK_FAILURE_CRITIC=0 disables)",
+      "change": "new"
+    },
+    {
+      "kind": "cli-flag",
+      "signature": "MTK_PYTHON_PROBE=1 forces the python3 resolver function outside Windows",
+      "change": "new"
+    },
+    {
+      "kind": "schema",
+      "signature": "mtk-doctor security category: new WARN records for settings/.mcp.json",
+      "change": "modified"
+    },
+    {
+      "kind": "handler",
+      "signature": "validate.yml: windows-latest job; whole-test SKIP fails the ubuntu job",
+      "change": "new"
+    }
+  ],
+  "success_criteria": [
+    {
+      "id": "SC1",
+      "description": "#154 receipt test passes",
+      "verification": "bash tests/hooks/test-review-receipt.sh"
+    },
+    {
+      "id": "SC2",
+      "description": "Windows smoke passes locally with no SKIP; workflow has blocking+non-blocking Windows steps and skip rule",
+      "verification": "bash tests/hooks/test-windows-smoke.sh"
+    },
+    {
+      "id": "SC3",
+      "description": "validate passes; fails on a CRLF hook in a scratch copy",
+      "verification": "bash scripts/validate-toolkit.sh && bash tests/hooks/test-validate-toolkit-guards.sh"
+    },
+    {
+      "id": "SC4",
+      "description": "python resolver test passes; no python3 function on POSIX",
+      "verification": "bash tests/hooks/test-python-resolve.sh"
+    },
+    {
+      "id": "SC5",
+      "description": "guard crash test covers 5 guards x 3 faults",
+      "verification": "bash tests/hooks/test-guard-crash.sh"
+    },
+    {
+      "id": "SC6",
+      "description": "failure critic, wiring and liveness tests pass",
+      "verification": "bash tests/hooks/test-failure-critic.sh && bash tests/hooks/test-hooks-wiring.sh && bash tests/hooks/test-mtk-doctor-liveness.sh"
+    },
+    {
+      "id": "SC7",
+      "description": "doctor security test passes; planted secret absent from output",
+      "verification": "bash tests/hooks/test-mtk-doctor-security.sh"
+    },
+    {
+      "id": "SC8",
+      "description": "review texts carry R7 and R8; fixtures pass",
+      "verification": "bash scripts/run-fixtures.sh"
+    },
+    {
+      "id": "SC9",
+      "description": "token-knobs page exists, linked, in manifest",
+      "verification": "bash scripts/validate-toolkit.sh"
+    },
+    {
+      "id": "SC10",
+      "description": "no hook test that passed at baseline fails; toolkit validation passes",
+      "verification": "for t in tests/hooks/test-*.sh; do bash $t; done; bash scripts/validate-toolkit.sh"
+    }
+  ],
+  "test_manifest": [
+    {
+      "path": "tests/hooks/test-review-receipt.sh",
+      "covers": [
+        "SC1"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-windows-smoke.sh",
+      "covers": [
+        "SC2"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-validate-toolkit-guards.sh",
+      "covers": [
+        "SC3"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-python-resolve.sh",
+      "covers": [
+        "SC4"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-guard-crash.sh",
+      "covers": [
+        "SC5"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-failure-critic.sh",
+      "covers": [
+        "SC6"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-hooks-wiring.sh",
+      "covers": [
+        "SC6"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-mtk-doctor-liveness.sh",
+      "covers": [
+        "SC6"
+      ]
+    },
+    {
+      "path": "tests/hooks/test-mtk-doctor-security.sh",
+      "covers": [
+        "SC7"
+      ]
+    }
+  ],
+  "out_of_scope": [
+    "python resolution at scripts/ call sites outside the hooks",
+    "full hook suite green on Windows; PowerShell scripts",
+    "blocking failure critic; non-Bash tools",
+    "doctor auto-fix for the new checks",
+    "a findings-merge script",
+    "version bump, checksums, release"
+  ],
+  "assumptions": [
+    "Bash non-zero exit fires PostToolUseFailure, not PostToolUse (implied by docs, to confirm in one real session)",
+    "windows-latest has Git Bash, git and a working Python",
+    "additionalContext on PostToolUseFailure reaches the model (documented)"
+  ],
+  "risks": [
+    "Windows job first runs on the PR",
+    "one-time renormalisation diff in autocrlf clones",
+    "python3 function hides the binary from command -v on Windows",
+    "managed-settings PostToolUse after failure can reset a streak (under-report only)",
+    "error text may hold secrets: gitignored store, 0600, 200 chars",
+    "doctor secret heuristic false positives (WARN, key name only)"
+  ],
+  "plan": {
+    "batches": [
+      {
+        "id": "B1",
+        "title": "Portability base: eol=lf and Python resolver",
+        "files": [
+          ".gitattributes",
+          "scripts/validate-toolkit.sh",
+          "tests/hooks/test-validate-toolkit-guards.sh",
+          "hooks/lib/python-resolve.sh",
+          "hooks/lib/hook-io.sh",
+          "scripts/review-receipt.sh",
+          "tests/hooks/test-python-resolve.sh",
+          ".claude/references/env-knobs.md",
+          ".claude/manifest.json"
+        ],
+        "acceptance": "SC3 SC4 SC1",
+        "verification": "bash tests/hooks/test-python-resolve.sh && bash tests/hooks/test-review-receipt.sh && bash tests/hooks/test-validate-toolkit-guards.sh && bash scripts/validate-toolkit.sh",
+        "depends": [],
+        "boundary": "Sonnet; no behaviour change on macOS/Linux",
+        "depends_rationale": "first batch"
+      },
+      {
+        "id": "B2",
+        "title": "Windows CI job, smoke test, guard crash test",
+        "files": [
+          ".github/workflows/validate.yml",
+          "tests/hooks/test-windows-smoke.sh",
+          "tests/hooks/test-guard-crash.sh",
+          ".claude/manifest.json"
+        ],
+        "acceptance": "SC2 SC5",
+        "verification": "bash tests/hooks/test-windows-smoke.sh && bash tests/hooks/test-guard-crash.sh && bash scripts/validate-toolkit.sh",
+        "depends": [
+          "B1"
+        ],
+        "boundary": "Sonnet; guards are read, never changed"
+      },
+      {
+        "id": "B3",
+        "title": "Failure-loop critic hook",
+        "files": [
+          "hooks/failure-critic.sh",
+          "hooks/hooks.json",
+          "hooks/lib/hook_registry.py",
+          "hooks/evidence-ledger.sh",
+          "tests/hooks/test-failure-critic.sh",
+          "tests/hooks/test-hooks-wiring.sh",
+          "tests/hooks/test-mtk-doctor-liveness.sh",
+          ".claude/rules/hooks-and-scripts.md",
+          ".claude/references/env-knobs.md",
+          ".claude/manifest.json"
+        ],
+        "acceptance": "SC6",
+        "verification": "bash tests/hooks/test-failure-critic.sh && bash tests/hooks/test-hooks-wiring.sh && bash tests/hooks/test-mtk-doctor-liveness.sh && bash tests/hooks/test-evidence-ledger*.sh && bash scripts/validate-toolkit.sh",
+        "depends": [
+          "B2"
+        ],
+        "boundary": "Sonnet; advisory only, no new process on the success path"
+      },
+      {
+        "id": "B4",
+        "title": "Doctor security checks",
+        "files": [
+          "scripts/mtk-doctor.sh",
+          "tests/hooks/test-mtk-doctor-security.sh",
+          ".claude/manifest.json"
+        ],
+        "acceptance": "SC7",
+        "verification": "bash tests/hooks/test-mtk-doctor-security.sh && bash tests/hooks/test-mtk-doctor-settings-checks.sh && bash scripts/validate-toolkit.sh",
+        "depends": [
+          "B3"
+        ],
+        "boundary": "Sonnet; WARN only, never prints a secret"
+      },
+      {
+        "id": "B5",
+        "title": "Review rules and token-knobs reference",
+        "files": [
+          ".claude/agents/compliance-reviewer.md",
+          ".claude/references/implement-review-lanes.md",
+          ".claude/references/review-finding-schema.md",
+          ".claude/references/claude-code-token-knobs.md",
+          ".claude/references/env-knobs.md",
+          ".claude/manifest.json"
+        ],
+        "acceptance": "SC8 SC9",
+        "verification": "bash scripts/run-fixtures.sh && bash scripts/validate-toolkit.sh",
+        "depends": [
+          "B4"
+        ],
+        "boundary": "Sonnet; text only (mechanical)"
+      },
+      {
+        "id": "B6",
+        "title": "Changelog, coverage docs, full verification",
+        "files": [
+          "CHANGELOG.md",
+          "README.md",
+          "docs/agent-routing-guide.md"
+        ],
+        "acceptance": "SC10",
+        "verification": "for t in tests/hooks/test-*.sh; do bash $t; done; bash scripts/run-fixtures.sh; bash scripts/validate-toolkit.sh",
+        "depends": [
+          "B5"
+        ],
+        "boundary": "inline, orchestrator"
+      }
+    ]
+  }
+}

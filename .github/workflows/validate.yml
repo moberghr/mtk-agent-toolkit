@@ -16,6 +16,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history: test-security-gate-superset.sh compares against a base revision.
+          fetch-depth: 0
 
       - name: Run toolkit validation
         run: bash scripts/validate-toolkit.sh
@@ -25,14 +28,33 @@ jobs:
           # Run every hook regression test, not a hardcoded subset — new
           # tests/hooks/test-*.sh files are picked up automatically. Run all,
           # then fail if any failed, so CI shows the full picture.
+          #
+          # A whole-test skip (an output line starting "SKIP: ") also fails the
+          # job, naming the test: python3 and git are present here, so such a
+          # skip means a test silently did nothing. Case-level skips
+          # ("  SKIP  ...", indented) stay allowed. Whole-skips that are
+          # legitimate on this runner are listed in ALLOWED_SKIPS (ERE, matched
+          # against the SKIP line):
+          #   - test-routing-check.sh: the runner has no en_US ISO-8859-1 locale
+          #     (that single case reports "SKIP: no en_US ISO-8859-1 locale").
+          ALLOWED_SKIPS='no en_US ISO-8859-1 locale'
           EXIT_CODE=0
+          OUT_FILE="$(mktemp)"
           for t in tests/hooks/test-*.sh; do
             [ -f "$t" ] || continue
             echo "=== $t ==="
-            if bash "$t"; then
+            if bash "$t" >"$OUT_FILE" 2>&1; then
+              cat "$OUT_FILE"
               echo "PASS: $t"
             else
+              cat "$OUT_FILE"
               echo "FAIL: $t"
+              EXIT_CODE=1
+            fi
+            SKIPS="$(grep -E '^SKIP: ' "$OUT_FILE" | grep -vE "$ALLOWED_SKIPS" || true)"
+            if [ -n "$SKIPS" ]; then
+              echo "FAIL: $t skipped itself entirely:"
+              echo "$SKIPS"
               EXIT_CODE=1
             fi
           done
@@ -83,3 +105,76 @@ jobs:
           done
 
           exit $EXIT_CODE
+
+  windows:
+    name: Windows (Git Bash)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Portable smoke test (blocking)
+        run: |
+          # Fails on a failing test or on any SKIP line in its output. Output goes
+          # to a file, not into grep -q through a pipe (S3.17).
+          OUT_FILE="$(mktemp)"
+          RC=0
+          bash tests/hooks/test-windows-smoke.sh >"$OUT_FILE" 2>&1 || RC=$?
+          cat "$OUT_FILE"
+          if [ "$RC" -ne 0 ]; then
+            echo "smoke test failed (exit $RC)"
+            exit 1
+          fi
+          if grep -q 'SKIP' "$OUT_FILE"; then
+            echo "smoke test printed a SKIP line; a skip hides breakage on Windows"
+            exit 1
+          fi
+          # Proof it ran to the end: the last non-empty line must be the success line.
+          LAST="$(tr -d '\r' <"$OUT_FILE" | grep -v '^[[:space:]]*$' | tail -n 1 || true)"
+          if [ "$LAST" != "All windows-smoke cases passed" ]; then
+            echo "smoke test did not end with its success line (last line: $LAST)"
+            exit 1
+          fi
+
+      - name: Full hook suite (reports only)
+        continue-on-error: true
+        run: |
+          # Every test gets a time limit; results go to the job summary so the
+          # blocking set can grow. continue-on-error keeps the job green when
+          # this step exits non-zero.
+          SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          OUT_FILE="$(mktemp)"
+          LIMIT=""
+          if command -v timeout >/dev/null 2>&1; then LIMIT="timeout 180"; fi
+          PASSN=0; FAILN=0; TOUTN=0; SKIPN=0
+          {
+            echo "### Windows hook suite"
+            echo ""
+            echo "| Test | Result | Whole-test skip |"
+            echo "|---|---|---|"
+          } >>"$SUMMARY"
+          for t in tests/hooks/test-*.sh; do
+            [ -f "$t" ] || continue
+            RC=0
+            $LIMIT bash "$t" >"$OUT_FILE" 2>&1 </dev/null || RC=$?
+            if [ "$RC" -eq 0 ]; then RES=PASS; PASSN=$((PASSN + 1))
+            elif [ "$RC" -eq 124 ]; then RES=TIMEOUT; TOUTN=$((TOUTN + 1))
+            else RES=FAIL; FAILN=$((FAILN + 1)); fi
+            SK=no
+            if grep -qE '^SKIP: ' "$OUT_FILE"; then SK=yes; SKIPN=$((SKIPN + 1)); fi
+            echo "| $(basename "$t") | $RES | $SK |" >>"$SUMMARY"
+            echo "$RES $t (whole-skip: $SK)"
+            if [ "$RES" != PASS ]; then tail -n 15 "$OUT_FILE"; fi
+          done
+          {
+            echo ""
+            echo "Totals: $PASSN passed, $FAILN failed, $TOUTN timed out, $SKIPN whole-test skips"
+          } >>"$SUMMARY"
+          [ "$FAILN" -eq 0 ] && [ "$TOUTN" -eq 0 ]

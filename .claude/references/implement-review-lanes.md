@@ -36,7 +36,9 @@ matches any of `\b(catch|except|finally)\b`, `\.catch\(`, `\?\?`, `\|\|`, or add
 `biome-ignore`, `pylint: disable`, `pyright: ignore`, `type: ignore`, `#nowarn`, `NOSONAR`, `nosemgrep`, `nosec`, `gitleaks:allow`,
 `SuppressMessage`, `ExcludeFromCodeCoverage`, `pragma: no cover`, `istanbul ignore`, `c8 ignore`, `v8 ignore`,
 `Skip =`, `it\.skip`, `xit\(`.
-It emits `category: "error-handling"`; merge and dedupe by `(file, line, rule)`.
+It emits `category: "error-handling"`; merge per *Merging findings* in
+`.claude/references/review-finding-schema.md` (exact match first, then same `file` and
+`category` within 3 lines; different categories are never merged).
 
 ## Dispatch rules
 

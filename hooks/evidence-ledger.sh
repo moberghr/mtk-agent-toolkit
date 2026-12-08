@@ -44,6 +44,41 @@ if [ "$TOOL_NAME" = "Bash" ]; then
   fi
 fi
 
+# Failure-streak reset (hooks/failure-critic.sh): a success of the command that
+# is on a failure streak clears it. Pure bash, no process: it only tests whether
+# the streak file exists. Roots: $CLAUDE_PROJECT_DIR, else walk up from $PWD.
+# KEEP the key function identical to _fc_key in hooks/failure-critic.sh;
+# tests/hooks/test-failure-critic.sh fails when the two drift.
+# Known limit: when the project root cannot be found the streak is not cleared, so
+# a later single failure can read as the second.
+_mtk_streak_key() {
+  local IFS=$' \t\n\r' w=() k
+  read -r -d '' -a w <<<"$1" || true
+  k="${w[*]-}"
+  k="${k//[[:cntrl:]]/}"
+  printf '%s' "${k:0:300}"
+}
+_mtk_streak_reset() { # $1=command
+  local sid="${_MTK_SESSION_ID:-}" d f="" k line=""
+  case "$sid" in ''|.*) return 0 ;; esac
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+    [ -f "${CLAUDE_PROJECT_DIR%/}/.mtk/sessions/$sid/failure-streak" ] && f="${CLAUDE_PROJECT_DIR%/}/.mtk/sessions/$sid/failure-streak"
+  else
+    d="$PWD"
+    while :; do
+      if [ -f "$d/.mtk/sessions/$sid/failure-streak" ]; then f="$d/.mtk/sessions/$sid/failure-streak"; break; fi
+      [ -n "$d" ] || break
+      d="${d%/*}"
+    done
+  fi
+  [ -n "$f" ] || return 0
+  { IFS= read -r line < "$f"; } 2>/dev/null || return 0
+  k="$(_mtk_streak_key "$1")"
+  [ -n "$k" ] && [ "$line" = "$k" ] && rm -f "$f" 2>/dev/null
+  return 0
+}
+[ "$TOOL_NAME" = "Bash" ] && [ -n "$COMMAND" ] && _mtk_streak_reset "$COMMAND" || true
+
 # Session-scoped state file (keyed on session_id, else per-project per-day).
 # Hold the advisory lock for the full load→modify→save cycle so concurrent
 # PreToolUse/PostToolUse firings don't lose counter updates through
