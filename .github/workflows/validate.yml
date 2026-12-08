@@ -148,12 +148,16 @@ jobs:
         run: |
           # Every test gets a time limit; results go to the job summary so the
           # blocking set can grow. continue-on-error keeps the job green when
-          # this step exits non-zero.
+          # this step exits non-zero. The step stops starting tests after
+          # BUDGET seconds and lists the rest as NOT RUN: Git Bash is slow enough
+          # that the whole suite does not fit in the job's time limit, and a job
+          # that hits that limit fails whatever continue-on-error says.
+          BUDGET=1500
           SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
           OUT_FILE="$(mktemp)"
           LIMIT=""
-          if command -v timeout >/dev/null 2>&1; then LIMIT="timeout 180"; fi
-          PASSN=0; FAILN=0; TOUTN=0; SKIPN=0
+          if command -v timeout >/dev/null 2>&1; then LIMIT="timeout 120"; fi
+          PASSN=0; FAILN=0; TOUTN=0; SKIPN=0; NOTRUN=0
           {
             echo "### Windows hook suite"
             echo ""
@@ -162,6 +166,12 @@ jobs:
           } >>"$SUMMARY"
           for t in tests/hooks/test-*.sh; do
             [ -f "$t" ] || continue
+            if [ "$SECONDS" -ge "$BUDGET" ]; then
+              NOTRUN=$((NOTRUN + 1))
+              echo "| $(basename "$t") | NOT RUN | - |" >>"$SUMMARY"
+              echo "NOT RUN $t (time budget used)"
+              continue
+            fi
             RC=0
             $LIMIT bash "$t" >"$OUT_FILE" 2>&1 </dev/null || RC=$?
             if [ "$RC" -eq 0 ]; then RES=PASS; PASSN=$((PASSN + 1))
@@ -175,6 +185,6 @@ jobs:
           done
           {
             echo ""
-            echo "Totals: $PASSN passed, $FAILN failed, $TOUTN timed out, $SKIPN whole-test skips"
+            echo "Totals: $PASSN passed, $FAILN failed, $TOUTN timed out, $NOTRUN not run (time budget), $SKIPN whole-test skips"
           } >>"$SUMMARY"
           [ "$FAILN" -eq 0 ] && [ "$TOUTN" -eq 0 ]
