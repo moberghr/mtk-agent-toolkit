@@ -260,6 +260,10 @@ if [ "\${1:-}" = "-I" ] && [ "\${2:-}" = "-" ]; then
       { printf '%s\n' 'import json' 'def _boom(*a, **k): raise RuntimeError("injected")' \
           'json.dump = json.load = _boom'; cat; } | "$REAL_PY" "\$@"
       exit \$? ;;
+    crlf)
+      # A native Windows Python ends every printed line with CR LF.
+      "$REAL_PY" "\$@" | awk '{ printf "%s\r\n", \$0 }'
+      exit "\${PIPESTATUS[0]}" ;;
     windows)
       # What the store sees on Windows: no os.getuid or os.fchmod, st_uid
       # always 0. A chmod call means the mode tightening was not skipped.
@@ -325,6 +329,13 @@ rm -f "$KEYDIR/$ID_NOW.json" "$SANDBOX/win-link.json"
 mv "$SANDBOX/win-real.json" "$KEYDIR/$ID_NOW.json"
 run check
 expect "check without the windows shim still covers" 0 "$RC"
+rm -f "$KEYDIR/$ID_NOW.json"
+fault crlf write --lanes compliance --rigor HIGH
+expect "windows: a CR after the printed receipt path is tolerated" 0 "$RC"
+case "$OUT" in *$'\r'*) fail "write printed a CR in the receipt path" ;; *) pass "windows: printed receipt path carries no CR" ;; esac
+[ -f "$KEYDIR/$ID_NOW.json" ] && pass "windows: receipt exists after a CRLF store" || fail "no receipt after a CRLF store"
+run check
+expect "check after the CRLF write covers" 0 "$RC"
 
 # --- The id binds the merge-base, not the base branch's tip -----------------
 mkdir "$SANDBOX/mb"

@@ -318,8 +318,11 @@ esac
 
 if [ "$SUB" = "write" ]; then
   # Exit 0 only for a receipt that is really on disk where the store said.
+  # A native Windows Python prints the path as C:\...\x.json and may end the
+  # line with a CR; both are a real receipt path.
+  STORED="${STORED%$'\r'}"
   case "$STORED" in
-    /*.json) ;;
+    /*.json|[A-Za-z]:[\\/]*.json) ;;
     *) die "internal error: receipt store printed no receipt path" ;;
   esac
   if [ -L "$STORED" ] || [ ! -f "$STORED" ]; then
