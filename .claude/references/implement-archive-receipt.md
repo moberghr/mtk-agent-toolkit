@@ -52,7 +52,7 @@ already recorded on the artifact:
 - base commit and the Phase 2.9 `baseline` (with `known_failures` named as inherited)
 - the final evidence figures, **as a delta against that baseline**
 - every gate and its recorded reason, including any standing approval and its `gate_scope`
-- `dispatch_capability`, the Phase 3 path actually taken, and any compensations applied
+- `dispatch_capability`, the Phase 3 path actually taken (inline, or which batches were delegated), and which reviewer lanes ran inline
 - ceremony reductions, each with its reason — and whether Phase 7 escalated a repeat
 - Phase 3.5 drift verdict, coverage-claim re-greps, fired `conditional_descopes`, collateral verdict
 - reviewer lanes with one outcome each (`PASS` / `NEEDS_CHANGES` / `ABSTAINED` / `NO_RESPONSE`)

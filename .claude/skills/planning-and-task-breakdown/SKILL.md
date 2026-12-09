@@ -33,7 +33,7 @@ Convert the approved plan into small, executable tasks that can be verified one 
 ## Workflow
 
 1. Start from the approved change manifest and test manifest.
-2. Break work into batches of 2-4 related files, dependency-ordered. Two batches that list the same file in `files` **must** carry a dependency edge between them (later depends on earlier) — this is what lets the scheduler run edge-free batches concurrently without two implementers editing one file. Files that many batches touch by nature — DI registration (`Program.cs`, `*Startup*`, `DependencyInjection*`, `ServiceRegistration*`), project/solution files (`*.csproj`, `*.sln*`, `package.json`, `pyproject.toml`), and migration snapshots — are **serialize-if-touched**: every batch that touches one of them depends on the previous batch that did.
+2. Break work into batches of 2-4 related files, dependency-ordered. Two batches that list the same file in `files` **must** carry a dependency edge between them (later depends on earlier) — this is what lets the scheduler run edge-free batches concurrently without two implementers editing one file. Files that many batches touch by nature — DI registration (`Program.cs`, `*Startup*`, `DependencyInjection*`, `ServiceRegistration*`), project/solution files (`*.csproj`, `*.sln*`, `package.json`, `pyproject.toml`), and migration snapshots — are **serialize-if-touched**: every batch that touches one of them depends on the previous batch that did. Every batch must be buildable, and dependencies must not be circular.
 3. For each task, write:
    - task description
    - acceptance criteria
@@ -46,6 +46,8 @@ Convert the approved plan into small, executable tasks that can be verified one 
      when the correct invocation was already written down in the stack reference
      (2026-09 field run).
    - files in scope
+   - a concrete checkpoint at the end of the batch
+   - a test task for every behavior change
    - **Boundary — state the invariant, not the file.** Write what must remain true,
      not which file must stay shut. A bare file prohibition is a bug generator: a
      brief saying "don't touch `SkillsDataRepository`" meant "don't add filtering
@@ -105,7 +107,7 @@ Convert the approved plan into small, executable tasks that can be verified one 
    }
    ```
    Every `files` entry must already exist in the top-level `change_manifest`.
-   If it does not, re-plan first — don't quietly widen scope here. `depends` is
+   If it does not, re-plan first — don't quietly widen scope here. Derived artifacts are the exception: lockfiles, snapshots, generated sources, and files whose own header says they are generated stay out of the manifest. Name the regenerator in the batch's verification step instead (`then run scripts/build-references-index.sh`); `validate-handoff.sh` classifies the output as collateral, so an unlisted one is never drift. `depends` is
    required on every batch; `depends_rationale` is required when it is empty.
    Any two batches sharing a `files` entry without an edge between them fail
    the sidecar check and the `plan-gap-reviewer` marks it `BLOCKING`.
@@ -113,22 +115,3 @@ Convert the approved plan into small, executable tasks that can be verified one 
 10. Record the plan/todo paths on the workflow artifact and leave `plan_trust_gate` at `pending` — only the engineer's Phase 2.5 approval flips it to `pass`. See `.claude/references/orchestration-gates.md`.
 10.5. **Update the workflow artifact (additive, capability-gated).** With `plan_path`/`todo_path` recorded, follow `.claude/references/artifact-publishing.md` to add the Plan section to the workflow's Claude Artifact. Because the artifact is keyed to the workflow uuid, this **updates the existing URL in place** (passing the recorded `results.artifact_url`) — it does not mint a new link. Silent no-op when the tool is unavailable or `MTK_ARTIFACT_PUBLISH=0`.
 11. **Anti-anchored gap check.** Before surfacing the plan to the engineer, dispatch the `plan-gap-reviewer` agent with the original user request and the saved plan path — plus, when they exist, the spec markdown path, the spec JSON sidecar path, and `tasks/todo.md`. Passing the sidecar and todo activates the agent's **cross-artifact consistency check**: spec ↔ plan ↔ todo are mapped against each other in both directions (manifest entries ↔ batches, success criteria ↔ tests, out-of-scope ↔ batch contents) so disagreement between the artifacts is caught before the approval gate, not after implementation. The agent runs in a forked context and is forbidden from reading lessons, prior reviewer output, or the workflow artifact — its job is to challenge the plan against the repo with no anchors. Surface every `BLOCKING` finding back to the planner and revise before the approval gate. Surface `ADVISORY` findings unchanged at the approval gate so the engineer decides. A plan-gap `PASS` does not replace engineer approval: the gate still runs.
-
-## Rules
-
-- Every hand-written file touched must already exist in the change manifest. **Derived artifacts are the exception** — lockfiles, snapshots, generated sources, and files whose own header says they are generated stay out of it. Name the regenerator in the batch's verification step instead (`then run scripts/build-references-index.sh`); `validate-handoff.sh` classifies the output as collateral, so an unlisted one is never drift.
-- Every batch must be buildable.
-- Every behavior change must have an associated test task.
-- No task should require changing more than a small handful of files without justification.
-- Re-planning is mandatory if the task grows beyond the approved manifest.
-
-## Verification
-
-- [ ] `tasks/todo.md` exists and is actionable
-- [ ] Batches are dependency-ordered; every batch has `depends`, every empty `depends` has a rationale, and no two edge-free batches share a file
-- [ ] Each task has acceptance and verification
-- [ ] Each batch ends with a concrete checkpoint
-- [ ] Each task has Boundary and Depends annotations, and every Boundary states an invariant (a file name appears only when the file itself is frozen, with the reason)
-- [ ] Every verification command is quoted from the tech-stack skill or a reference it cites, with the source named — or explicitly marked `[UNVERIFIED]`
-- [ ] No circular dependencies exist between tasks
-- [ ] Workflow artifact updated in place (same URL) or gate correctly closed, per `.claude/references/artifact-publishing.md` (step 10.5)

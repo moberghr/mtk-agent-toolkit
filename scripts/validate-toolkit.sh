@@ -584,7 +584,6 @@ for skill in "${manifest_skill_paths[@]+"${manifest_skill_paths[@]}"}"; do
     # Tech stack skills are declarative — no Workflow section.
     require_section "$skill" '^## Overview'
     require_section "$skill" '^## When To Use'
-    require_section "$skill" '^## Verification'
   elif grep -qE '^## (Phase [0-9]|STEP [0-9]|Process|Modes|Route Table)' "$skill"; then
     # Phase-based workflow skills (ex-entry-points dispatched via /mtk router).
     # They use phase/step headers instead of the standard anatomy. At least one ## section required.
@@ -593,8 +592,9 @@ for skill in "${manifest_skill_paths[@]+"${manifest_skill_paths[@]}"}"; do
     # Workflow skills require full anatomy.
     require_section "$skill" '^## Overview'
     require_section "$skill" '^## When To Use'
+    # `## Verification` is optional (S2.2): keep one only for completion criteria
+    # the workflow does not already state.
     require_section "$skill" '^## Workflow'
-    require_section "$skill" '^## Verification'
   fi
 done
 

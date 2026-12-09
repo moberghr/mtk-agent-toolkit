@@ -7,7 +7,7 @@
 //
 // CRITICAL CONTRACT (see .claude/skills/subagent-implementation/SKILL.md):
 //   - This script replaces ONLY the inner per-batch dispatch loop.
-//   - It does NOT do the drift micro-check, sidecar amendment, churn check, or
+//   - It does NOT do the drift micro-check, sidecar amendment, or
 //     Phase 4 review. Those are orchestrator-side and run AFTER this returns.
 //   - Dependent batches run SEQUENTIALLY. Batches whose `depends` arrays prove
 //     them mutually independent form a WAVE and run concurrently (width capped
@@ -173,5 +173,5 @@ for (const wave of waves) {
 }
 
 // Returned to the orchestrator, which then runs the drift micro-check, sidecar
-// persistence, churn check, and Phase 4 review — none of which live here.
+// persistence, and Phase 4 review — none of which live here.
 return { batch_results: results.filter(Boolean) }

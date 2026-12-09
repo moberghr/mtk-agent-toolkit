@@ -37,6 +37,7 @@ code, a compliance risk in regulated environments; detect divergence before revi
    - If no manifest exists, **stop** and report `BLOCKED — no spec manifest
      found; drift cannot be checked. Either generate one via
      `spec-driven-development` or confirm this change is quick-fix scope.`
+     Never fabricate a manifest from the git diff.
 
 2. **Load the manifest schema fields:**
    - `scope` — classification string
@@ -163,6 +164,8 @@ code, a compliance risk in regulated environments; detect divergence before revi
      (implement Phase 7.5, `scripts/spec-archive.sh`) — do **not** archive
      while any critical drift is open, or the baseline would record a state
      the code does not match. See `.claude/references/delta-spec-model.md`.
+     A clean `PASS` only means the code matches what was approved; code quality
+     still goes through `compliance-reviewer`.
 
 ## Monorepo Ripple Check
 
@@ -177,18 +180,6 @@ bash scripts/monorepo-ripple.sh $(git diff --name-only <base>...HEAD)
 - Exits 0 on non-monorepo (no output) — no false positives.
 - On a monorepo, emits lines `RIPPLE <pkg>: affects <downstream>`.
 - Treat ≥1 ripple line as a **warning-level** drift finding (not blocking), unless the spec's `change_manifest` already lists the downstream packages — then it's expected and silent.
-
-## Rules
-
-- No drift check without a spec manifest. If the manifest is missing,
-  escalate; do not fabricate one from the git diff.
-- Drift findings are high-confidence by construction: they come from
-  comparing two structured lists, not from judgment.
-- The spec is the source of truth — do not rewrite it silently to match
-  implementation. If the implementation is correct and the spec is wrong,
-  stop and ask the engineer to amend the spec and re-approve.
-- A clean `PASS` does not mean the code is good — only that it matches what
-  was approved. Code quality still goes through `compliance-reviewer`.
 
 ## Architecture Principle Drift (S1.15)
 
@@ -210,14 +201,3 @@ note that principle drift was unavailable.
 ## Gate
 
 If the workflow artifact is active, drift findings flip the `phase_exit_gate` for the review phase. Critical drift → `phase_exit_gate fail` (triggers remediation). Spec amendment with engineer approval → re-evaluate `plan_trust_gate` from `pending`. See `.claude/references/orchestration-gates.md`.
-
-## Verification
-
-- [ ] Spec manifest was loaded from disk, not reconstructed from memory
-- [ ] Touched files, public contracts added in the diff, and `security_impact` were each compared against the manifest
-- [ ] Ownership, dependency, and usage axes ran: cross-slice creep flagged; undeclared lockfile/project-file additions flagged critical; renamed/removed public contracts grepped for remaining call-sites
-- [ ] Coverage and descope axes ran: every `coverage_claims[]` entry re-grepped against the implemented code (unenumerated or bypassed claims critical); every fired `conditional_descopes[]` entry carries evidence and no unrecorded reduction was left unflipped
-- [ ] Collateral axis: `hooks/collateral-guard.sh` was run and its verdict reported
-- [ ] Findings follow `.claude/references/review-finding-schema.md` with `source: "drift"`; verdict matches the severity of the drift (critical → NEEDS_CHANGES)
-- [ ] No silent spec edits were made to suppress drift findings
-- [ ] Extended-mode spec: `bash scripts/lint-ears.sh` was run against the spec markdown (or skipped with a note when the script is unavailable)

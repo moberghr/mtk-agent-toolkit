@@ -8,9 +8,9 @@ alwaysApply: false
 # Dynamic-Workflow Dispatch (opt-in)
 
 Only when the engineer explicitly opted in this session **and** the `Workflow` tool is exposed;
-the manual Agent-loop in `subagent-implementation` is the default (field runs of this path
-failed 5 of 5). The workflow replaces only the dispatch of sub-steps 3.1–3.4. Drift micro-check,
-sidecar amendment, churn check and Phase 4 stay orchestrator-side.
+`Agent` calls are the default in `subagent-implementation` (field runs of this path
+failed 5 of 5). The workflow replaces only the dispatch of the delegated batches (step 2). The drift
+check, sidecar amendment and Phase 4 stay orchestrator-side.
 
 1. **Model pick** as in the manual path (no `AskUserQuestion` in autonomous mode); pass it as
    `model` on every `agent()` call.
@@ -34,7 +34,7 @@ sidecar amendment, churn check and Phase 4 stay orchestrator-side.
    - Drift micro-check once per wave (union of `actual_files` ⊆ union of `batch.files`, contracts
      ⊆ planned); attribute any extra file to its batch before deciding amend vs re-open Phase 2.5.
    - Persist to `sidecar.implement.completed_batches[]`, tick `tasks/todo.md`, record progress on
-     the same call, and checkpoint after each persisted batch (`-- checkpoint --next … --verify …` as the call's last op); run the churn check (600/1000 at HIGH/MAX).
+     the same call, and checkpoint after each persisted batch (`-- checkpoint --next … --verify …` as the call's last op).
 6. Aggregate the `behavioral_diff`, emit `phase_exit_gate`, hand back to Phase 3.5 → 4.
 
 If `Workflow` errors, is denied, or disappears mid-run, finish the remaining batches on the

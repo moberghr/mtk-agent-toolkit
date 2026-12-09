@@ -222,7 +222,7 @@ A few things make this more than a checklist:
 
 - **A human approval gate you can't skip (Phase 2.5).** Before any code is written, MTK prints the full todo, batch breakdown, and gate sequence to your terminal and *stops*, offering five choices: approve & run, approve interactively, edit first, revise, or show the full plan. If you work in a `work` dashboard session, the spec is also opened beside the terminal (best effort; outside a `work` session nothing runs). Until you answer, source edits are blocked. Approval is a decision you make — never one the model infers from your original request.
 - **Ceremony scales to blast radius.** A scored rubric sizes rigor (LIGHT / STANDARD / HIGH / MAX) from batch count, files touched, security impact, public contracts, and breaking-change status. A small fix gets a light pass; a breaking multi-batch auth change gets the full apparatus. A hard floor forces at least HIGH whenever the change hits ≥3 batches, ≥6 non-mechanical files, or any security impact.
-- **Large features run one fresh subagent per batch,** each returning a typed JSON result (files, build, tests, deviations). An ack-only or unparseable "done!" is recorded *inconclusive* and respawned — never laundered into a pass.
+- **Batches are implemented inline by default; a batch is handed to a subagent only when it pays** (independent batches as a parallel wave, or a batch whose reading would flood the main context). A delegated batch returns a typed JSON result (files, build, tests, deviations), and an ack-only or unparseable "done!" is recorded *inconclusive* and respawned — never laundered into a pass.
 - **Four named, fail-closed gates** (`plan_trust`, `phase_exit`, `failure_stop`, `memory_sync`) are the only legal places to advance, retry, or stop — and a missing gate event counts as drift.
 - **Orchestration state lives on disk** (`.mtk/workflows/{uuid}.json` + an append-only event log), so a run survives compaction and crash and resumes in a fresh session with zero chat history.
 - **A remediation circuit-breaker** escalates to a human on the third fix iteration — or earlier, when a tracked score stops improving — so automated fixing never grinds forever.
@@ -402,7 +402,7 @@ Benchmarks run against fixture diffs, so results are repeatable regardless of yo
 | **context-engineering** | Loads project norms progressively; injects tech stack dynamically at load time |
 | **spec-driven-development** | Produces an executable spec with a JSON sidecar for drift detection; EARS linting and the Claude-Ready score are opt-in |
 | **planning-and-task-breakdown** | Breaks a spec into vertical-slice batches with checkpoint criteria |
-| **incremental-implementation** / **subagent-implementation** | Implements one batch at a time (inline, or one fresh subagent per batch above the HIGH threshold) |
+| **incremental-implementation** / **subagent-implementation** | Implements one batch at a time inline; delegates a batch to a subagent when it pays (parallel waves, context-heavy batches) |
 | **code-review-and-quality** | Runs the compliance, silent-failure, test and architecture review lanes on a PR or diff; isolated context (`context: fork`, `effort: max`) |
 | **security-and-hardening** | Trust-boundary analysis, audit-trail verification; isolated context |
 | **spec-drift-detection** | Compares implementation against the spec sidecar; flags unapproved scope |
@@ -644,7 +644,7 @@ Toolkit maintainers: run `bash scripts/validate-toolkit.sh` and `bash scripts/ru
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). The short version:
 
-1. **Skills** follow the anatomy in `.claude/rules/skill-authoring.md` — plain workflow steps + verification checklist.
+1. **Skills** follow the anatomy in `.claude/rules/skill-authoring.md` — plain workflow steps, each rule stated once in the step it governs.
 2. **Review / security / verification skills** must have a `claude plugin eval` case in `evals/` (see [evals/README.md](evals/README.md)).
 3. **Every new file** must be registered in `manifest.json`.
 4. **Run `bash scripts/validate-toolkit.sh`** and **`bash scripts/run-benchmarks.sh`** before pushing.

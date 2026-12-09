@@ -226,10 +226,3 @@ find . -name "appsettings*.json" -not -path "*/bin/*" | head -10
 grep -rl "IOptions\|IConfiguration\.\|builder\.Configuration" --include="*.cs" | head -10
 grep -rl "ILogger\|Serilog\|NLog" --include="*.cs" | head -10
 ```
-
-## Verification
-
-- [ ] Tech stack skill is loaded when `.claude/tech-stack` contains `dotnet`
-- [ ] Build and test commands execute correctly for the target project
-- [ ] Reference files exist at the paths listed in `## Reference Files`
-- [ ] Scan recipes produce meaningful output for a .NET repository

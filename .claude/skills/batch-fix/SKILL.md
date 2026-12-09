@@ -99,7 +99,7 @@ Cite the stub and `tasks/todo.md` paths at the end as bare repo-relative paths.
 
 **`MTK_AUTO_PROCEED` opt-in.** If `MTK_AUTO_PROCEED=1` is set, the recommended option may be defaulted without an `AskUserQuestion` round-trip **only** when the findings list has zero open decisions and zero unresolved `[ASSUMED]` claims, and no finding is flagged as boundary-crossing/escalation-bound. Otherwise fall back to `AskUserQuestion`.
 
-**Gate already satisfied by an explicit directive.** The gate approves *this enumerated list*. If the engineer has already given an explicit, unambiguous go-ahead on the exact list this batch enumerated — e.g. they said "do all N in one commit" in direct response to the same numbered findings (whether you wrote them to the stub this phase or enumerated them in a prior turn the engineer then approved) — the gate is **satisfied**, not skipped. Record it satisfied in the stub/todo (cite the approving message) and proceed to Phase 4 without re-firing `AskUserQuestion`; re-asking re-litigates a decision the engineer already made. This is narrow: it holds only when the approval names or directly answers the *same* findings list. A vague "just fix it" on the original request is **not** approval of a list you produced afterward — that still gets the gate. (Inferring approval from a vague request is what Critical Rule 1 forbids; honoring an explicit directive on the enumerated list is not that.)
+**Gate already satisfied by an explicit directive.** The gate approves *this enumerated list*. If the engineer has already given an explicit, unambiguous go-ahead on the exact list this batch enumerated — e.g. they said "do all N in one commit" in direct response to the same numbered findings (whether you wrote them to the stub this phase or enumerated them in a prior turn the engineer then approved) — the gate is **satisfied**, not skipped. Record it satisfied in the stub/todo (cite the approving message) and proceed to Phase 4 without re-firing `AskUserQuestion`; re-asking re-litigates a decision the engineer already made. This is narrow: it holds only when the approval names or directly answers the *same* findings list. A vague "just fix it" on the original request is **not** approval of a list you produced afterward — that still gets the gate. (Inferring approval from a vague request is what this gate forbids; honoring an explicit directive on the enumerated list is not that.)
 
 **An approved list can go stale — material changes re-open it.** The gate approves *an enumeration*, so if that enumeration changes materially the approval no longer covers it, **even when the original directive was explicit**. Material = the deliverable changes:
 
@@ -178,29 +178,3 @@ Report briefly:
 - tests added or updated
 - review performed (which reviewers ran, why, and for each whether it ran as a subagent or inline)
 - build + test result
-
-## Critical Rules
-
-1. One approval gate on the findings list before any edit — never infer approval from a vague request. The gate is *satisfied* (not skipped) only when the engineer has already given an explicit go-ahead on the exact enumerated list, and a **material** change to that list (escalation, narrowing, merge, new finding) re-opens it; see Phase 3.
-2. Findings must be independent; interdependent steps of one feature are `implement`.
-3. A finding that needs a new slice/contract/re-planning escalates to implement — it is never "just another small fix."
-4. Behavioral findings get a failing test first; only mechanical findings skip TDD.
-5. Read before editing; match the codebase pattern; do not gold-plate.
-6. No `docs/plans/` plan file and no subagent-per-batch — that ceremony belongs to `implement`.
-7. Independent fixes that were each green alone must pass one FULL-suite run composed together before completion — parallel application trades rebase cost for integration risk. On a composed failure, seed the stale fixture; never edit expected values to reach green.
-
-## Verification
-
-- [ ] Findings enumerated as an independent, numbered list before editing
-- [ ] Batch slug resolved against existing `*-batch.md` stubs / recovery pointer — a differing prior batch got a distinct slug, not an overwrite
-- [ ] Short findings spec stub and `tasks/todo.md` written; `.mtk/scope-guard-skip` pointer dropped for the run and removed on completion; no `docs/plans/` plan file, no JSON sidecar
-- [ ] Exactly one approval gate ran before edits (AskUserQuestion; AUTO_PROCEED when eligible; or satisfied by an explicit engineer directive on the exact enumerated list)
-- [ ] Any material change to the approved enumeration (escalation, narrowing, merge, new finding) was re-asked on the amended list; cosmetic changes were not
-- [ ] Dirty-tree overlap between the baseline and this batch's target files was named at the gate, not silently edited over
-- [ ] Batches past ~5 findings were grouped with a checkpoint per group; any budget stop landed on a group boundary, never mid-group
-- [ ] Each behavioral finding has a failing-first test; mechanical findings correctly skipped TDD
-- [ ] Any new-slice/contract/re-planning finding was escalated with the `escalated from batch-fix` marker, not absorbed
-- [ ] Proportional review ran (pre-commit-review always; specialized reviewers only where a finding warranted), scoped to the batch's changed files — pre-existing dirty-tree changes were not attributed to the batch
-- [ ] Build is clean and tests pass with fresh execution evidence
-- [ ] A full-suite composition run passed over all findings together (not only per-finding areas); any composed failure was resolved by fixing the stale fixture/code, never by editing expected values to green
-- [ ] Final report lists findings + disposition, files, tests, review, and verification evidence
