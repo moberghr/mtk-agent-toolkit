@@ -66,6 +66,7 @@ expected = {
                    "workflow-continuation.sh", "cost-tracker.sh"],
     ("SubagentStart", ""): ["subagent-context.sh"],
     ("PostCompact", ""): ["compact-archive.sh"],
+    ("PostToolUseFailure", "Bash"): ["failure-critic.sh"],
 }
 got = table()
 if got != expected:
@@ -81,6 +82,11 @@ if ifs != {"push-gate.sh": "Bash(git push *)"}:
 tmo = [h["timeout"] for h in handlers(path) if h["script"] == "context-guard.sh"]
 if tmo != ["5"]:
     fails.append("context-guard.sh handler timeout must be exactly 5, got %r" % (tmo,))
+
+# 3d. the failure critic runs after every failed Bash call: its handler timeout stays 5 s.
+fc = [(h["event"], h["timeout"]) for h in handlers(path) if h["script"] == "failure-critic.sh"]
+if fc != [("PostToolUseFailure", "5")]:
+    fails.append("failure-critic.sh must be one PostToolUseFailure handler with timeout 5, got %r" % (fc,))
 
 # 4. every registered script exists and is executable
 for (ev, m), names in got.items():

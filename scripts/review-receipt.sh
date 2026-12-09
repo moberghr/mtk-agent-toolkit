@@ -32,6 +32,8 @@ set -euo pipefail
 # rename. ~/.mtk, ~/.mtk/receipts and the per-repo directory must each be a real
 # directory owned by the current user, never a symlink, and a receipt path that
 # is a symlink is refused on write and ignored on check. Any refusal exits 2.
+# On Windows (no POSIX owner or mode bits) the owner checks and the mode
+# tightening are skipped; the symlink and file-type checks still apply.
 #
 # Usage:
 #   review-receipt.sh write --lanes <csv> --rigor <level> [--verdict PASS]
@@ -98,6 +100,10 @@ if [ "$SUB" = "write" ]; then
   [ "$VERDICT" = "PASS" ] || die "only PASS verdicts are recorded (got: ${VERDICT:0:40})"
 fi
 
+# Python found by running it on Git Bash/Cygwin (no-op elsewhere); lib absent => plain python3.
+_pyres_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hooks/lib" 2>/dev/null && pwd)" || _pyres_dir=""
+if [ -n "$_pyres_dir" ] && [ -f "$_pyres_dir/python-resolve.sh" ]; then . "$_pyres_dir/python-resolve.sh"; fi
+unset _pyres_dir
 command -v python3 >/dev/null 2>&1 || die "python3 is required"
 command -v git >/dev/null 2>&1 || die "git is required"
 
@@ -186,7 +192,9 @@ def refuse(msg):
 
 def owned_dir(path, create, uid):
     """Return True when path is a real directory owned by us (created 0700 if
-    create and absent), False when absent and not create; refuse otherwise."""
+    create and absent), False when absent and not create; refuse otherwise.
+    uid is None where the platform has no POSIX owner (Windows): the owner
+    check is skipped there, the symlink and directory checks are not."""
     try:
         st = os.lstat(path)
     except FileNotFoundError:
@@ -203,14 +211,17 @@ def owned_dir(path, create, uid):
         refuse("%s is a symlink" % path)
     if not stat.S_ISDIR(st.st_mode):
         refuse("%s is not a directory" % path)
-    if st.st_uid != uid:
+    if uid is not None and st.st_uid != uid:
         refuse("%s is not owned by the current user" % path)
     return True
 
 
 def main():
     sub, home, repo, change_id, mb, head, base_ref, lanes, rigor, verdict = sys.argv[1:11]
-    uid = os.getuid()
+    # Windows has no os.getuid, st_uid is always 0 there and mode bits are not
+    # kept, so the owner checks and the mode tightening apply on POSIX only.
+    getuid = getattr(os, "getuid", None)
+    uid = getuid() if getuid is not None else None
     repo_key = hashlib.sha256(repo.encode()).hexdigest()
     levels = [os.path.join(home, ".mtk"), os.path.join(home, ".mtk", "receipts"),
               os.path.join(home, ".mtk", "receipts", repo_key)]
@@ -220,7 +231,7 @@ def main():
         for d in levels:
             owned_dir(d, True, uid)
         # The two inner levels are ours alone: tighten them if they predate us.
-        for d in levels[1:]:
+        for d in levels[1:] if uid is not None else ():
             if stat.S_IMODE(os.lstat(d).st_mode) != 0o700:
                 os.chmod(d, 0o700)
         try:
@@ -244,7 +255,8 @@ def main():
         }
         fd, tmp = tempfile.mkstemp(prefix=".receipt-", suffix=".tmp", dir=levels[-1])
         try:
-            os.fchmod(fd, 0o600)
+            if hasattr(os, "fchmod"):  # absent on Windows before Python 3.13
+                os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w") as fh:
                 json.dump(receipt, fh, indent=2, sort_keys=True)
                 fh.write("\n")
@@ -271,7 +283,7 @@ def main():
         sys.exit(MISSING)
     if stat.S_ISLNK(st.st_mode):
         refuse("%s is a symlink" % target)
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != uid:
+    if not stat.S_ISREG(st.st_mode) or (uid is not None and st.st_uid != uid):
         refuse("%s is not a regular file owned by the current user" % target)
     try:
         with open(target, "r") as fh:
@@ -306,8 +318,11 @@ esac
 
 if [ "$SUB" = "write" ]; then
   # Exit 0 only for a receipt that is really on disk where the store said.
+  # A native Windows Python prints the path as C:\...\x.json and may end the
+  # line with a CR; both are a real receipt path.
+  STORED="${STORED%$'\r'}"
   case "$STORED" in
-    /*.json) ;;
+    /*.json|[A-Za-z]:[\\/]*.json) ;;
     *) die "internal error: receipt store printed no receipt path" ;;
   esac
   if [ -L "$STORED" ] || [ ! -f "$STORED" ]; then

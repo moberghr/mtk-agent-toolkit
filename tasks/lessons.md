@@ -321,3 +321,23 @@
 **Why:** Listing them turns a clean drift check into a false critical, and the false critical teaches people to ignore drift findings.
 
 **Applies to:** Spec sidecars written by implement and batch-fix.
+
+## 2026-12-08 — An optional `source` built from `$(cd … && pwd)` kills the script when the directory is missing
+
+**What happened:** `scripts/review-receipt.sh` gained `_p="$(cd "$(dirname "$0")/../hooks/lib" 2>/dev/null && pwd)/python-resolve.sh"` followed by `[ -f "$_p" ] && . "$_p"`. The comment said "lib absent ⇒ plain python3". Under `set -e` a bare assignment takes the status of its command substitution, so a copy of the script with no `hooks/lib` beside it exited 1 with no message, before argument handling, on every platform. The tests passed because the directory always exists in the repo. The compliance reviewer reproduced it with a scripts-only copy.
+
+**Rule:** Resolve an optional lib's directory with `d="$(cd … 2>/dev/null && pwd)" || d=""`, then source only when `d` is non-empty and the file exists. Test "absent" by copying the script alone into a scratch directory, not by removing the file from a directory that still exists.
+
+**Why:** "The file may be absent" and "the directory may be absent" are different failures under `set -e`, and only the first is visible in a full checkout.
+
+**Applies to:** Any script that sources a helper it claims to work without.
+
+## 2026-12-08 — A check that quotes a config value in its finding needs a shape gate and a partial-leak test
+
+**What happened:** The new `mtk-doctor` MCP check named the unpinned package in its WARN. With `npx --auth-token <secret> pkg` the "package" it named was the secret. After the first fix (skip option values), a token passed as `--package=<token>` or as the first positional was still echoed, and a mutation that printed the first 6 characters of a secret survived the test, which only looked for the whole string.
+
+**Rule:** A finding echoes user config only when the value matches a strict shape for what it claims to be and does not match a token shape; otherwise it names the key and says what is wrong. The test plants a distinctive secret and asserts that a short prefix and a mid-slice are absent, in every output mode.
+
+**Why:** Doctor output is pasted into issues and chats. "Never prints the value" is a claim about every argument position, and a whole-string grep proves only one of them.
+
+**Applies to:** `scripts/mtk-doctor.sh`, `scripts/secret-scan.sh`, and any hook or script that reports on settings, `.mcp.json`, env or command lines.

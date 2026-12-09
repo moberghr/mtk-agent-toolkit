@@ -935,6 +935,12 @@
       "action": "sync",
       "description": "Verifies mtk-doctor settings checks: double wiring on every event, unparseable settings.json FAILs, allowedTools FAIL for convertible and WARN for broad leftovers, model-derived context window"
     },
+    "tests/hooks/test-mtk-doctor-security.sh": {
+      "source": "tests/hooks/test-mtk-doctor-security.sh",
+      "target": "tests/hooks/test-mtk-doctor-security.sh",
+      "action": "sync",
+      "description": "Verifies mtk-doctor security checks on user settings and MCP config: each WARN rule with its near-miss negative, clean and no-file cases, unparseable files, hostile server names, and that a planted secret is never printed"
+    },
     "tests/hooks/test-mtk-doctor-compaction.sh": {
       "source": "tests/hooks/test-mtk-doctor-compaction.sh",
       "target": "tests/hooks/test-mtk-doctor-compaction.sh",
@@ -1156,6 +1162,12 @@
       "target": ".claude/references/env-knobs.md",
       "action": "sync",
       "description": "Full table of every MTK_* environment knob, its default and effect, split out of AGENTS.md so the always-loaded constitution carries routing decisions rather than a reference table."
+    },
+    "references/claude-code-token-knobs.md": {
+      "source": ".claude/references/claude-code-token-knobs.md",
+      "target": ".claude/references/claude-code-token-knobs.md",
+      "action": "sync",
+      "description": "Claude Code's own token, output, subagent, compaction and thinking knobs with defaults and the date they were read from its docs; not MTK settings."
     },
     "references/domain-finance.md": {
       "source": ".claude/references/domain-finance.md",
@@ -1529,6 +1541,12 @@
       "target": "hooks/config-guard.sh",
       "action": "sync",
       "description": "PreToolUse hook that hard-denies Edit/Write changes weakening a linter, analyzer or formatter config (added suppression codes, rules switched off, new ignore-file lines) unless the engineer listed the path in .mtk/config-guard-allow within 24h"
+    },
+    "hooks/failure-critic.sh": {
+      "source": "hooks/failure-critic.sh",
+      "target": "hooks/failure-critic.sh",
+      "action": "sync",
+      "description": "PostToolUseFailure hook (Bash): advisory failure-loop critic in pure bash; counts consecutive failures of the same command per session in .mtk/sessions/<session>/failure-streak (git-ignored .mtk only, mode 0600), silent on the first, one line on the second, quoted error history and a change-approach instruction from the third; cleared by evidence-ledger.sh on success; MTK_FAILURE_CRITIC=0 disables; never blocks"
     },
     "hooks/compact-archive.sh": {
       "source": "hooks/compact-archive.sh",
@@ -2229,6 +2247,12 @@
       "action": "sync",
       "description": "Shared hook helpers for parsing Claude Code payloads and persisting session-scoped state"
     },
+    "hooks/lib/python-resolve.sh": {
+      "source": "hooks/lib/python-resolve.sh",
+      "target": "hooks/lib/python-resolve.sh",
+      "action": "sync",
+      "description": "Sourced helper: finds a working Python 3.8+ by running it (python3, python, py -3) as MTK_PYTHON_CMD; defines a python3 shell function only on Git Bash/Cygwin or with MTK_PYTHON_PROBE=1"
+    },
     "hooks/lib/shrink-guard.sh": {
       "source": "hooks/lib/shrink-guard.sh",
       "target": "hooks/lib/shrink-guard.sh",
@@ -2336,6 +2360,12 @@
       "target": ".mtkignore",
       "action": "sync",
       "description": "Single source of truth for paths excluded from MTK scans (S1.14)"
+    },
+    ".gitattributes": {
+      "source": ".gitattributes",
+      "target": ".gitattributes",
+      "action": "sync",
+      "description": "Line-ending policy: * text=auto eol=lf so shell scripts keep LF on Windows checkouts (validate-toolkit checks it)"
     },
     "hooks/check-prerequisites.sh": {
       "source": "hooks/check-prerequisites.sh",
@@ -3462,6 +3492,12 @@
       "action": "sync",
       "description": "Regression coverage for scripts/learnings.sh defects A-E in a sandboxed throwaway git repo"
     },
+    "tests/hooks/test-failure-critic.sh": {
+      "source": "tests/hooks/test-failure-critic.sh",
+      "target": "tests/hooks/test-failure-critic.sh",
+      "action": "sync",
+      "description": "Hook test for failure-critic.sh: silent first failure, one-line second, history and change-approach third, different command resets, evidence-ledger success resets, interrupt/no-session/non-Bash ignored, kill switch, un-ignored .mtk, hostile error text stays valid JSON, 1200-char cap, 0600 mode, liveness stamp and the command-key drift check between the two hooks"
+    },
     "tests/hooks/test-compact-archive.sh": {
       "source": "tests/hooks/test-compact-archive.sh",
       "target": "tests/hooks/test-compact-archive.sh",
@@ -3786,6 +3822,12 @@
       "action": "sync",
       "description": "Hook test for bash consumers of python3 stdout under a Windows-emulating python3 shim (CRLF text layer) \u2014 manifest-preflight, workflow-artifact zero-arg seal, setup-refresh-plan --json (issues #95 #96 #98)"
     },
+    "tests/hooks/test-python-resolve.sh": {
+      "source": "tests/hooks/test-python-resolve.sh",
+      "target": "tests/hooks/test-python-resolve.sh",
+      "action": "sync",
+      "description": "Test for hooks/lib/python-resolve.sh: broken python3 falls through to python, stdin and arguments pass through, 127 with one line when nothing works, bogus MTK_PYTHON_CMD ignored, no python3 function on a normal platform"
+    },
     "tests/hooks/test-scope-guard-archived.sh": {
       "source": "tests/hooks/test-scope-guard-archived.sh",
       "target": "tests/hooks/test-scope-guard-archived.sh",
@@ -3830,6 +3872,18 @@
         "docs/specs/**"
       ],
       "description": "Full field reference for the spec's JSON sidecar (docs/specs/<date>-<slug>.json) — allowed values, coverage claims, conditional descopes, downstream plan/implement sections — read by spec-driven-development when authoring or amending a sidecar"
+    },
+    "tests/hooks/test-windows-smoke.sh": {
+      "source": "tests/hooks/test-windows-smoke.sh",
+      "target": "tests/hooks/test-windows-smoke.sh",
+      "action": "sync",
+      "description": "Portable smoke test run as the blocking step of the Windows CI job: Python resolver, review receipt write/check, security-gate deny/allow, push-gate, session-start JSON, no CR bytes in hooks/ and scripts/"
+    },
+    "tests/hooks/test-guard-crash.sh": {
+      "source": "tests/hooks/test-guard-crash.sh",
+      "target": "tests/hooks/test-guard-crash.sh",
+      "action": "sync",
+      "description": "Crash test for the five registered guards under empty stdin, non-JSON stdin and a failing python3 shim; pins fail-open/fail-closed behaviour and marks UNDOCUMENTED/CONTRADICTS cases"
     }
   },
   "protected": [

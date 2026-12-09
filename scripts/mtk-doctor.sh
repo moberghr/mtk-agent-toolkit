@@ -734,7 +734,7 @@ fi
 # helper, so the two cannot disagree on the path), and session-start counts each
 # `startup` in <stamp dir>/.sessions (mtk_liveness_tick). The hook set is every
 # command registered in hooks/hooks.json (read through hooks/lib/hook_registry.py)
-# — no hand list to drift: SubagentStart/PostCompact hooks and if-filtered handlers are
+# — no hand list to drift: SubagentStart/PostCompact/PostToolUseFailure hooks and if-filtered handlers are
 # event-rare (info only; a script is rare only when every registration of it
 # is, so one per-call registration makes it per-call), every other hook fires in
 # nearly every session. Once .sessions counts >= 5 sessions, a per-call hook with no stamp, or
@@ -845,7 +845,7 @@ PY
     record PASS hooks "hook stamp age not checked" "could not read stamp mtimes in $LIVE_DIR; stamps judged by presence only"
   fi
   if [ "${#LIVE_PER_CALL[@]}" -eq 0 ]; then
-    record PASS hooks "per-call hooks: none registered" "hooks/hooks.json registers only event-rare hooks (SubagentStart, PostCompact or if-filtered)"
+    record PASS hooks "per-call hooks: none registered" "hooks/hooks.json registers only event-rare hooks (SubagentStart, PostCompact, PostToolUseFailure or if-filtered)"
   elif [ "${#live_unseen[@]}" -eq 0 ] && [ "${#live_stale[@]}" -eq 0 ]; then
     record PASS hooks "per-call hooks alive" "all ${#live_seen[@]} per-call hooks registered in hooks/hooks.json left a liveness stamp in $LIVE_DIR within ${LIVE_STALE_DAYS} days of the last session"
   elif [ "$LIVE_SESSIONS" -ge 5 ]; then
@@ -859,7 +859,7 @@ PY
     record PASS hooks "per-call hooks not seen yet" "not seen: ${live_unseen[*]:-none}; stale (> ${LIVE_STALE_DAYS} days before the last session): ${live_stale[*]:-none} — but $LIVE_DIR/.sessions counts only ${LIVE_SESSIONS} session(s) (< 5), too few to judge"
   fi
   if [ "${#LIVE_RARE[@]}" -gt 0 ]; then
-    live_rare_note="seen: ${rare_seen[*]:-none}; not seen: ${rare_unseen[*]:-none} — SubagentStart, PostCompact and if-filtered hooks fire only when their trigger does, so absence is not a failure"
+    live_rare_note="seen: ${rare_seen[*]:-none}; not seen: ${rare_unseen[*]:-none} — SubagentStart, PostCompact, PostToolUseFailure and if-filtered hooks fire only when their trigger does, so absence is not a failure"
     case " ${LIVE_RARE[*]} " in
       *" subagent-context.sh "*)
         live_rare_note="$live_rare_note. A subagent-context stamp proves the hook ran, not that the subagent saw its text: this check cannot tell 'not fired' from 'fired but invisible to the model' — confirm with the manual SubagentStart check in the PR that added subagent-context.sh" ;;
@@ -1185,6 +1185,219 @@ else
 fi
 
 # ──────────────────────────────────────────────
+# SECURITY (the user's own settings and MCP config)
+# ──────────────────────────────────────────────
+# Read-only. Reads <project>/.claude/settings.json, .claude/settings.local.json,
+# <project>/.mcp.json and ~/.claude/settings.json (each optional) and WARNs on
+# risky settings, unpinned npx/uvx MCP servers, literal secrets and plaintext
+# remote URLs. A finding names the file, the server or key and the fix; it never
+# carries a secret value (not even in a parse-error path). Every emitted field is
+# control-character-free, so a hostile server name cannot add or fake a record.
+in_project
+if ! command -v python3 >/dev/null 2>&1; then
+  record WARN security "user settings and MCP config not checked" "python3 not found"
+else
+  # The script lives in a variable, not a heredoc inside $(...): bash 3.2 mis-parses
+  # unbalanced quotes inside a command-substitution heredoc.
+  IFS= read -r -d '' SEC_PY <<'PY' || true
+import sys; sys.stdout.reconfigure(newline="\n")  # LF even on Windows python3: bash parses this output
+import json, os, re
+from urllib.parse import urlsplit
+
+proj, home = sys.argv[1], sys.argv[2]
+out = []
+
+def clean(s):
+    s = re.sub(r"[\x00-\x1f\x7f-\x9f  ​-‏‪-‮⁦-⁩]", " ", str(s))
+    return s[:160]
+
+def emit(status, name, detail):
+    out.append("%s\t%s\t%s" % (status, clean(name), clean(detail)))
+
+files = [
+    (os.path.join(proj, ".claude", "settings.json"), ".claude/settings.json", "settings"),
+    (os.path.join(proj, ".claude", "settings.local.json"), ".claude/settings.local.json", "settings"),
+    (os.path.join(proj, ".mcp.json"), ".mcp.json", "mcp"),
+    (os.path.join(home, ".claude", "settings.json"), "~/.claude/settings.json", "settings"),
+]
+seen, read = set(), 0
+SECRET_KEY = re.compile(r"token|secret|password|passwd|api[-_]?key|authorization|credential|(^|[-_])key($|[-_])", re.I)
+SECRET_VAL = re.compile(r"^(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA|glpat-)|^Bearer \S{16,}")
+LOCAL = ("localhost", "127.0.0.1", "::1")
+
+def pinned_npm(spec):
+    at = spec.rfind("@")
+    if at <= 0:
+        return False
+    v = spec[at + 1:]
+    return bool(v) and v.lower() != "latest"
+
+def pinned_py(spec, allow_at):
+    if re.search(r"==\s*\S", spec):
+        return True
+    at = spec.rfind("@")
+    return allow_at and at > 0 and spec[at + 1:] and spec[at + 1:].lower() != "latest"
+
+def is_local_or_git(spec):
+    return bool(re.match(r"^(\.|/|~|[A-Za-z]:[\\/]|file:|git\+|git@|github:|gitlab:|bitbucket:|[A-Za-z][A-Za-z0-9+.-]*://)", spec)) or spec.endswith((".whl", ".tgz", ".tar.gz"))
+
+BOOL_OPTS = {"-y", "--yes", "-q", "--quiet", "--ignore-existing", "--isolated", "--offline", "--prefer-offline",
+             "--prefer-online", "--ignore-scripts", "--verbose", "--silent", "--native-tls", "--refresh", "--system-site-packages"}
+# Options whose value IS the package spec, per launcher; every other non-boolean option
+# consumes the next argument, so a value (a token, a registry URL) is never read as the package.
+PKG_OPTS = {"npm": ("-p", "--package"), "uvx": ("--from", "--with"), "pipx": ("--spec",)}
+SPEC_OK = re.compile(r"^(@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+(@[A-Za-z0-9._+-]+|==[A-Za-z0-9._+!-]+)?$")
+
+def scan_args(args, kind):
+    """(package-option values, first positional, values skipped after unknown options).
+    Every --no-* option and the BOOL_OPTS take no value."""
+    pk, pos, skipped, i = [], None, [], 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("-") and a != "-":
+            if "=" in a:
+                name, val = a.split("=", 1)
+                if name in PKG_OPTS[kind]:
+                    pk.append(val)
+            elif a in PKG_OPTS[kind]:
+                if i + 1 < len(args):
+                    pk.append(args[i + 1])
+                i += 1
+            elif a not in BOOL_OPTS and not a.startswith("--no-"):
+                if i + 1 < len(args):
+                    skipped.append(args[i + 1])
+                i += 1  # unknown option: its value is not read as the package
+        elif pos is None:
+            pos = a
+        i += 1
+    return pk, pos, skipped
+
+def packages(base, args):
+    """(kind, specs to pin-check, sure) for a launcher, or None when not a launcher.
+    sure is False when the only candidate followed an option this list does not know: it
+    may be that option's value, so it is checked but never echoed."""
+    args = [a for a in args if isinstance(a, str)]
+    if base in ("npx", "bunx"):
+        kind, rest = "npm", args
+    elif base == "uvx":
+        kind, rest = "uvx", args
+    elif base == "pipx" and args and args[0] == "run":
+        kind, rest = "pipx", args[1:]
+    else:
+        return None
+    pk, pos, skipped = scan_args(rest, kind)
+    if pk:
+        return kind, pk, True
+    if pos is not None:
+        return kind, [pos], True
+    last = skipped[-1:] if skipped and SPEC_OK.match(skipped[-1]) else []
+    return kind, last, False
+
+def shape(label, key, detail="the value has an unexpected type"):
+    emit("WARN", "%s: unexpected shape for %s — not checked" % (label, key), detail)
+
+for path, label, kind in files:
+    try:
+        rp = os.path.realpath(path)
+    except Exception:
+        rp = path
+    if not os.path.isfile(path) or rp in seen:
+        continue
+    seen.add(rp)
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict):
+            raise ValueError
+    except Exception:
+        # Never echo the parser message: it can quote file content.
+        emit("WARN", "%s is not valid JSON" % label, "security checks skipped for this file — fix the syntax (python3 -m json.tool %s shows where)" % label)
+        continue
+    read += 1
+    if kind == "settings":
+        perms = data.get("permissions")
+        if "permissions" in data and not isinstance(perms, dict):
+            shape(label, "permissions")
+        if isinstance(perms, dict) and perms.get("defaultMode") == "bypassPermissions":
+            emit("WARN", "%s: permissions.defaultMode is bypassPermissions" % label,
+                 "every tool call runs without a prompt; current Claude Code honours this only from ~/.claude/settings.json, older versions from any settings file — remove it or use acceptEdits")
+        if data.get("skipDangerousModePermissionPrompt") is True:
+            emit("WARN", "%s: skipDangerousModePermissionPrompt is true" % label,
+                 "the bypass-permissions warning is suppressed — remove the key")
+        if data.get("enableAllProjectMcpServers") is True:
+            emit("WARN", "%s: enableAllProjectMcpServers is true" % label,
+                 "every server a repo's .mcp.json declares starts without approval — remove it and list trusted servers in enabledMcpjsonServers")
+        continue
+    servers = data.get("mcpServers")
+    if "mcpServers" in data and not isinstance(servers, dict):
+        shape(label, "mcpServers")
+    if not isinstance(servers, dict):
+        continue
+    for sname in sorted(servers, key=str):
+        s = servers[sname]
+        sn = clean(sname)
+        if not isinstance(s, dict):
+            shape(label, "mcpServers.%s" % sn)
+            continue
+        cmd = s.get("command")
+        if isinstance(cmd, str) and "url" not in s:
+            base = re.split(r"[\\/]", cmd.strip())[-1].lower()
+            base = re.sub(r"\.(cmd|exe|bat)$", "", base)
+            args = s.get("args") if isinstance(s.get("args"), list) else []
+            if "args" in s and not isinstance(s.get("args"), list):
+                shape(label, "args", "MCP server '%s': args is not a list" % sn)
+            found = packages(base, args)
+            for spec in (found[1] if found else []):
+                if is_local_or_git(spec):
+                    continue
+                ok = pinned_npm(spec) if found[0] == "npm" else pinned_py(spec, found[0] == "uvx")
+                if not ok:
+                    # Echo only a strict package spec that is not token-shaped and is surely the
+                    # package: anything else may be a secret-bearing argument.
+                    echo = found[2] and SPEC_OK.match(spec) and not SECRET_VAL.search(spec)
+                    what = "'%s'" % spec if echo else "an unpinned package"
+                    emit("WARN", "%s: MCP server '%s' runs an unpinned package" % (label, sn),
+                         "%s fetches %s on every start with no version pin or @latest — pin it, e.g. name@1.2.3 (name==1.2.3 for uvx/pipx)" % (base, what))
+        url = s.get("url")
+        if isinstance(url, str):
+            try:
+                sp = urlsplit(url.strip())
+                scheme, host = sp.scheme.lower(), (sp.hostname or "").lower()
+            except Exception:
+                scheme, host = "", ""
+            if scheme == "http" and host not in LOCAL:
+                emit("WARN", "%s: MCP server '%s' uses plaintext http" % (label, sn),
+                     "the url sends traffic and credentials unencrypted to a non-local host — switch it to https://")
+        for field in ("env", "headers"):
+            m = s.get(field)
+            if field in s and not isinstance(m, dict):
+                shape(label, field, "MCP server '%s': %s is not an object" % (sn, field))
+            if not isinstance(m, dict):
+                continue
+            for k in sorted(m, key=str):
+                v = m[k]
+                if not isinstance(v, str) or not v.strip() or "${" in v:
+                    continue
+                if SECRET_KEY.search(str(k)) or SECRET_VAL.search(v.strip()):
+                    emit("WARN", "%s: MCP server '%s' has a literal secret in %s.%s" % (label, sn, field, clean(k)),
+                         "the value is stored in plain text in the file — replace it with a ${VAR} reference and set the variable in your environment")
+if not read and not out:
+    emit("PASS", "no user settings or MCP config to check", "none of .claude/settings.json, .claude/settings.local.json, .mcp.json or ~/.claude/settings.json exists")
+elif not out:
+    emit("PASS", "user settings and MCP config: no findings", "%d file(s) read; checked permission-bypass keys, MCP auto-approval, npx/bunx/uvx/pipx launchers, literal secrets in env/headers, plain-http URLs" % read)
+print("\n".join(out))
+PY
+  SEC_OUT="$(python3 -I -c "$SEC_PY" "$DOCTOR_PROJECT_DIR" "$HOME" 2>/dev/null || true)"
+  while IFS=$'\t' read -r sec_status sec_name sec_detail; do
+    [ -n "$sec_status" ] || continue
+    record "$sec_status" security "$sec_name" "$sec_detail"
+  done <<< "$SEC_OUT"
+  if [ -z "$SEC_OUT" ]; then
+    record WARN security "user settings and MCP config not checked" "the checker produced no output"
+  fi
+fi
+
+# ──────────────────────────────────────────────
 # CONTEXT
 # ──────────────────────────────────────────────
 # Always-on context cost: what loads into every session before the first prompt
@@ -1251,9 +1464,9 @@ fi
 # session start (~10-20k tokens each). Count servers declared in this repo's
 # .mcp.json (no jq per S3.3; each server entry carries a "type" key).
 if [ -f ".mcp.json" ]; then
-  MCP_COUNT="$(grep -c '"type"' .mcp.json 2>/dev/null || printf '0')"
+  MCP_COUNT="$(grep -c '"type"' .mcp.json 2>/dev/null || true)"
   record PASS context "MCP schema baseline" \
-    "${MCP_COUNT} server(s) in .mcp.json — each adds ~10-20k tokens of tool schema per session"
+    "${MCP_COUNT:-0} server(s) in .mcp.json — each adds ~10-20k tokens of tool schema per session"
 else
   record PASS context "MCP schema baseline" "no .mcp.json — no MCP schema baseline"
 fi

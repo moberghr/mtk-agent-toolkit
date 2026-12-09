@@ -15,6 +15,8 @@ set -euo pipefail
 #   - a hooks.json command that resolves to no file fails
 #   - a manifest version with no CHANGELOG heading, or a checksums.sha256 header
 #     naming another version, fails
+#   - a missing .gitattributes (or one without the eol=lf rule), and a CRLF file
+#     under hooks/, scripts/ or tests/, fail with the file named
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -151,6 +153,28 @@ cp "$D/.claude/manifest.json" "$B/manifest.orig"
 ( cd "$D" && python3 -c 'import json; m=json.load(open(".claude/manifest.json")); json.dump(m, open(".claude/manifest.json","w"))' )
 expect_fail "manifest with no source lines fails with a message" "lists no"
 cp "$B/manifest.orig" "$D/.claude/manifest.json"
+
+# --- LF line endings: .gitattributes rule and no CR byte in hooks/scripts/tests ---
+CRF="$D/hooks/lib/mtkignore.sh"
+cp "$CRF" "$B/crf.orig"
+printf '# crlf line\r\n' >> "$CRF"
+expect_fail "a CRLF hook is flagged" "hooks/lib/mtkignore.sh"
+cp "$B/crf.orig" "$CRF"
+for crrel in scripts/refresh-derived.sh tests/hooks/test-hooks-wiring.sh; do
+  CRX="$D/$crrel"
+  cp "$CRX" "$B/crx.orig"
+  printf '# crlf line\r\n' >> "$CRX"
+  expect_fail "a CRLF file under ${crrel%%/*}/ is flagged" "$crrel"
+  cp "$B/crx.orig" "$CRX"
+done
+cp "$D/.gitattributes" "$B/gitattributes.orig"
+printf '* text=auto\n' > "$D/.gitattributes"
+expect_fail ".gitattributes without eol=lf is flagged" "eol=lf"
+rm -f "$D/.gitattributes"
+expect_fail "a missing .gitattributes is flagged" ".gitattributes"
+cp "$B/gitattributes.orig" "$D/.gitattributes"
+out="$(run)" || fail "restored sandbox must validate: $(grep ERROR <<<"$out" | awk 'NR==1')"
+ok "LF guard cases restore cleanly"
 
 # --- outside a git work tree ----------------------------------------------------
 rm -rf "$D/.git"
