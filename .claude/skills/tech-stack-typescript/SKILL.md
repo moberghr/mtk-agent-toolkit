@@ -228,12 +228,3 @@ find . -maxdepth 2 \( -name "biome.json" -o -name ".prettierrc*" -o -name ".esli
 find . -maxdepth 2 \( -name "app.json" -o -name "app.config.*" -o -name "metro.config.*" -o -name "eas.json" \) 2>/dev/null
 find . -maxdepth 2 -name ".env*" -not -name ".env.example" 2>/dev/null | head -10
 ```
-
-## Verification
-
-- [ ] Tech stack skill is loaded when `.claude/tech-stack` contains `typescript`
-- [ ] Package manager auto-detection populates `.claude/tech-stack-pm` correctly (bun / pnpm / yarn / npm)
-- [ ] Build, type check, and test commands execute correctly for the target project
-- [ ] Reference files exist at the paths listed in `## Reference Files`
-- [ ] Scan recipes produce meaningful output for a TypeScript repository
-- [ ] Tauri sidecar guidance is loaded when `src-tauri/Cargo.toml` is present

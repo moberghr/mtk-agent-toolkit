@@ -1,6 +1,6 @@
 ---
 name: pre-commit-review
-description: Fast security-focused review of staged changes before every commit, checking only critical compliance rules
+description: Quick security-focused pass over staged changes before every commit, checking only critical compliance rules
 type: skill
 user-invocable: false
 ---

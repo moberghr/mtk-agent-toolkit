@@ -66,7 +66,7 @@ Write the implementation spec before writing code. The spec is the shared source
    Skip the gate when: the engineer's request already specifies the approach, the task follows an obvious existing pattern, or only one viable design fits the constraints. Document the skip in one line ("ambiguity gate skipped: <reason>") so it's visible in the session log.
 
    **When an ambiguity is version-sensitive** — the right answer depends on current external best-practice, the installed package version's behavior, or a recent migration path rather than a preference — first follow `.claude/skills/research-context/SKILL.md` to produce a grounded, cited brief, then fold its recommendation into the options you present at the `AskUserQuestion` gate. Resolve "which design" from current information, not training-cutoff memory.
-6. Produce a spec with these sections: Summary · Success criteria · Architecture and design · Security and compliance impact · Change manifest · Test manifest · Implementation batches · Risks and assumptions · Open questions.
+6. Produce a spec with these sections: Summary · Success criteria · Architecture and design · Security and compliance impact · Change manifest · Test manifest · Implementation batches · Risks and assumptions · Open questions. The spec is self-contained, its scope matches the original request, every file and test file appears in the manifest, and success criteria are specific and testable.
 7. **Security impact, honestly.** Map each `change_manifest` path against the trust boundaries: auth, payments, audit, secrets, PII, IAM, financial state. If any path touches one, `security_impact` is not `none` — state the level and a one-line justification. A mis-classified impact is the one spec error that silently removes reviewers later (it feeds the rigor floor and the drift check).
 8. Elegance check: reduce file count, new abstractions, and moving parts if a simpler design exists.
 9. **Prior-work check** — run `prior-work-check` once against the draft. A BLOCKED verdict (an existing implementation the spec would duplicate) holds the approval gate until the spec is revised. Append its output under `## Prior Work Check` in the spec.
@@ -83,7 +83,7 @@ Write the implementation spec before writing code. The spec is the shared source
        If a `-vN` suffix is found, write as `-v(N+1)`. If the file exists but no `-vN` variants do, write as `-v2`.
      - The JSON sidecar gets the **same version suffix** (e.g., `docs/specs/YYYY-MM-DD-<slug>-v2.json`).
      - Emit one line before writing: `Writing spec → docs/specs/<final-filename>.md` so the engineer can confirm the version chosen.
-   - **Also emit a machine-parseable sidecar** at `docs/specs/<final-filename>.json` with the schema in **Machine-Parseable Manifest** below. This sidecar drives `spec-drift-detection` after implementation.
+   - **Also emit a machine-parseable sidecar** at `docs/specs/<final-filename>.json` with the schema in **Machine-Parseable Manifest** below. This sidecar drives `spec-drift-detection` after implementation. The sidecar must match the markdown's change_manifest, test_manifest, success_criteria, and security_impact.
    - This enables session recovery, human review outside chat, and reuse across sessions.
    - Add `docs/specs/*` to `.gitignore` with the negations `!docs/specs/baseline/` and `!docs/specs/baseline/**`: per-feature specs are working artifacts, an extended-mode baseline is committed.
 11. **Publish the spec artifact (additive, capability-gated).** After the spec is on disk, follow `.claude/references/artifact-publishing.md` to create the workflow's Claude Artifact from the spec — this is the first section of a single browsable URL that later phases (plan, handoff, health) update in place. Publishing is additive: disk is the source of truth and the step is a silent no-op when the `Artifact` tool is unavailable or `MTK_ARTIFACT_PUBLISH=0`. Never publish anything not already written to disk.
@@ -117,14 +117,3 @@ claim is an open decision and blocks `MTK_AUTO_PROCEED`.
 
 **Read `.claude/references/spec-sidecar-manifest.md`** for the full field reference,
 allowed values, and the worked example before writing or amending a sidecar.
-
-## Verification
-
-- [ ] Spec is self-contained and scope still matches the original request
-- [ ] Every file and test file appears in the manifest; the JSON sidecar matches the markdown's change_manifest, test_manifest, success_criteria, and security_impact
-- [ ] Success criteria are specific and testable; assumptions are explicit
-- [ ] `security_impact` honestly reflects touched trust boundaries (step 7)
-- [ ] Ambiguity gate ran or its skip was stated in one line
-- [ ] `prior-work-check` ran once with no BLOCKED verdict (step 9)
-- [ ] Extended mode only: `lint-ears.sh` returns 0, +C score > 13/16 recorded, Constitution Check present, `baseline_area` set
-- [ ] Spec artifact published (or gate correctly closed) per `.claude/references/artifact-publishing.md`, disk written first

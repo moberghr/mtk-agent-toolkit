@@ -107,9 +107,10 @@ Account for every dispatched lane **before** aggregating findings. One outcome p
   with the reason — never reported as a clean two-stage review that did not happen.
 - **`ABSTAINED(by-policy)`** is the one abstention that does not block. When Phase 2.9 recorded
   `dispatch_capability=forbidden|unavailable`, a lane that could not be forked records
-  `ABSTAINED (by-policy: <reason>; compensations C1-C3)` and Phase 4 may pass — **only if** the
-  inline-MAX compensations were applied and named, and the report says which lanes ran inline.
-  Without them it is an ordinary `ABSTAINED` and still blocks.
+  `ABSTAINED (by-policy: <reason>; ran inline as a fresh pass)` and Phase 4 may pass — **only if**
+  the lane was run inline as its own pass that re-read the diff from `git diff`
+  (`implement-preflight.md` → *When reviewer lanes cannot be forked*), and the report says which
+  lanes ran inline. Without that it is an ordinary `ABSTAINED` and still blocks.
 - `context-miner` records `search_status: ran | unavailable` per source (git log, lessons store, `gh`).
   Git log or the lessons store `unavailable` ⇒ `ABSTAINED` with `abstention.reason`
   `could-not-search: <source>`. `gh` unavailable is noted in the roster, not an abstention.

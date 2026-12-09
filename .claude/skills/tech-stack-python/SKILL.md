@@ -191,10 +191,3 @@ grep -rlE "pydantic_settings|BaseSettings|os\.environ\.get" --include="*.py" | h
 find . \( -name "settings.py" -o -name "config.py" -o -name ".env.example" \) -not -path "*/.venv/*" | head -10
 grep -rlE "getLogger|loguru|structlog" --include="*.py" | head -10
 ```
-
-## Verification
-
-- [ ] Tech stack skill is loaded when `.claude/tech-stack` contains `python`
-- [ ] Build (type check) and test commands execute correctly for the target project
-- [ ] Reference files exist at the paths listed in `## Reference Files`
-- [ ] Scan recipes produce meaningful output for a Python repository

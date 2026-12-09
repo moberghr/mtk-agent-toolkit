@@ -63,9 +63,3 @@ not re-read it.
 
 Bound tool output before pruning instructions: instructions are prompt-cached, tool output is
 re-billed every turn. Model tiers per phase live in `.claude/references/model-routing.md`.
-
-## Verification
-
-- [ ] Stack resolved for the files in scope (not just the repo root)
-- [ ] References loaded for the current phase only; `applyTo` matched against real touched files
-- [ ] Local pattern files read before editing or reviewing

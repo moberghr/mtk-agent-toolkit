@@ -40,9 +40,10 @@ Before writing any skill content:
 ### Phase 2: Write The Minimum Skill
 
 1. Follow the anatomy defined in `docs/skill-anatomy.md`:
-   - Required: frontmatter (`name`, `description`, `type: skill` — or `type: tech-stack` for tech stack skills), `# Title`, `## Overview`, `## When To Use`, `## Workflow`, `## Verification`
-   - Recommended: `### When NOT To Use`, `## Rules`
-   - Do not add rationalization tables, red-flag lists, or ALL-CAPS emphasis. Current models follow instructions literally and over-trigger on pressure language; state each rule once, in plain words, in the step it governs.
+   - Required: frontmatter (`name`, `description`, `type: skill` — or `type: tech-stack` for tech stack skills), `# Title`, `## Overview`, `## When To Use`, `## Workflow`
+   - Optional: `### When NOT To Use`; a closing `## Verification` only for completion criteria the workflow does not already state (S2.2)
+   - Do not add rationalization tables, red-flag lists, ALL-CAPS emphasis, or a closing `## Rules` / checklist that repeats the steps. Current models follow instructions literally, over-trigger on pressure language and check their own work; state each rule once, in plain words, in the step it governs.
+   - Give the goal, the reason behind it and what done looks like. Number steps only where their order or completeness matters; where the agent can choose the method, say what the result must satisfy instead.
 
 2. **Apply the CSO principle:** The `description` in frontmatter must trigger on conditions, not summarize the workflow.
    - Bad: "Create implementation plans with acceptance criteria and dependency ordering"
@@ -51,9 +52,7 @@ Before writing any skill content:
 
 3. **Put field-earned rules in the workflow:** When a baseline failure shows a step being skipped, close it with one plain sentence in that step (what to do and, if it is not obvious, why). Do not restate it in a separate table or list.
 
-4. **Write verification checklist:** Every claim the skill makes about outcomes must have a verification step.
-
-5. **Keep it under 500 lines.** If the skill needs more, use progressive disclosure:
+4. **Keep it under 500 lines.** If the skill needs more, use progressive disclosure:
    - Core workflow in SKILL.md
    - Reference material in separate files loaded on demand
    - The SKILL.md is a **navigation layer, not a payload** (S2.26): it holds the
@@ -122,7 +121,6 @@ Entry-point skills follow the same pattern — Phase 0 load instructions stay id
 
 - No skill without baseline failure observations.
 - Field-earned rules live in the workflow step they govern, stated once in plain words.
-- No skill without a verification checklist.
 - Descriptions trigger on conditions, never summarize workflows (CSO principle).
 - Keep frequently-loaded skills under 500 lines.
 - Test discipline-enforcing skills with adversarial pressure scenarios.
@@ -133,7 +131,6 @@ Entry-point skills follow the same pattern — Phase 0 load instructions stay id
 - [ ] Baseline failures were documented before writing the skill
 - [ ] Description follows the CSO principle (condition-based triggering)
 - [ ] Every skippable step states its rule in the step itself (no rationalization tables or red-flag lists)
-- [ ] Verification checklist covers every outcome claim
 - [ ] SKILL.md is under 500 lines
 - [ ] Pressure tests exist and the skill passes them
 - [ ] If this skill claims another skill consumes/invokes/checks its output, grep that skill and confirm the reciprocal reference exists

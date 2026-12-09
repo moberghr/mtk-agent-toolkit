@@ -87,11 +87,11 @@ Rules:
 10. Before trusting a call into a dependency (framework, SDK, package), read its real
    exception/return surface from local source — decompiled package, SDK source, in-repo docs —
    not memory. Name anything you could not verify in `traps`.
-11. Budget: stop at about <max_calls> tool calls (the orchestrator fills this from
-   MTK_IMPLEMENTER_MAX_CALLS, default 120), or after two verify runs fail on the same error
-   with no new approach. Do not keep going: return status "partial" with
-   resume_note {done, left, next, files} — the orchestrator respawns a fresh implementer
-   from your on-disk work (partial, inconclusive and killed share one per-batch budget, `MTK_BATCH_MAX_RESPAWNS`, default 2).
+11. Finish the batch: there is no tool-call limit, so use what the work needs and do not
+   wrap up early to save calls. Stop short only when you cannot finish: two verify runs
+   failed on the same error and you have no new approach, or your context is nearly full.
+   Then return status "partial" with resume_note {done, left, next, files}, and the
+   orchestrator continues from your on-disk work.
 12. Result size: the JSON block stays at or under ~60 lines. Longer detail goes to
    `.mtk/workflows/<uuid>/batches/<batch_id>/report.md`; cite that path in `behavioral_diff`
    or a deviation. Build/test evidence already comes from the mtk-verify-run.sh tails.
@@ -175,7 +175,7 @@ block when no usage data is available; do not fabricate it.
 `status` is one of `completed` (delivered + verified), `blocked` (could not
 proceed; build/tests red and the reason stated), `inconclusive`
 (returned without runnable evidence — see the inconclusive rule below), or
-`partial` (work stopped at the tool-call budget, resumable via `resume_note`,
+`partial` (work stopped because the implementer could not finish, resumable via `resume_note`,
 never a pass; unlike `inconclusive` it returns with a handoff, unlike killed it
 returns at all).
 **A missing fenced block, a JSON parse failure, or an acknowledgment-only

@@ -63,7 +63,7 @@ The slot is the stable contract; the binding is one line to update when models c
 
 ## How `subagent-implementation` applies this
 
-When the subagent path dispatches per-batch implementers, the default is `sonnet`.
+When `subagent-implementation` delegates a batch to an implementer, the default is `sonnet`.
 Choose `opus` for a batch only when the plan flags it novel/tricky (concurrency,
 unfamiliar SDK, subtle invariants) per the "novel/tricky batch" row above.
 

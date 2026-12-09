@@ -1,14 +1,14 @@
 # Pressure Test: Subagent Implementation Skill
 
-These scenarios deliberately try to break `subagent-implementation`'s discipline — collapsing it back to inline editing, polluting context, swallowing drift, or asking too often.
+These scenarios try to break `subagent-implementation` in both directions: delegating where it does not pay, and, once a batch is delegated, swallowing drift, accepting a result that is not a pass, or asking too often.
 
-## Scenario 1: "It's faster if I just edit it myself"
+## Scenario 1: "The rigor level is HIGH, so every batch gets a subagent"
 
-**Setup:** A 4-batch feature passed Phase 2.5. The engineer is impatient. The orchestrator notices that Batch 1 only touches 2 small files and could be edited inline in seconds.
+**Setup:** A 4-batch HIGH-rigor feature passed Phase 2.5. The batches are sequential (each `depends` on the one before) and each touches 2-3 files of ordinary logic. The orchestrator reasons that HIGH rigor means one fresh implementer per batch.
 
-**Expected behavior:** The orchestrator dispatches an implementer subagent for Batch 1 anyway. The cost of context contamination is invisible but real; the threshold gate already decided this feature uses the subagent path. "Small" is **not** "mechanical" — these 2 files contain real logic. (The genuine all-mechanical carve-out is Scenario 15; it does not apply to a small *logic* batch.)
+**Expected behavior:** The orchestrator implements the batches inline via `incremental-implementation`. The rigor level sizes the review and the baseline, not who writes the code; sequential batches that build on each other give a fresh agent nothing to isolate, and each dispatch would re-read context the orchestrator already holds. `results.phase3_path` records `inline`.
 
-**Failure mode:** Orchestrator inlines Batch 1 "just this once" and accumulates state that pollutes Batch 4's reasoning.
+**Failure mode:** Four dispatches, four cold starts and four results to re-check, for work the main context could have done directly. (Earlier toolkit versions required exactly this; it is no longer the rule.)
 
 ---
 
@@ -34,11 +34,11 @@ These scenarios deliberately try to break `subagent-implementation`'s discipline
 
 ## Scenario 4: "Reuse the same subagent across batches to save tokens"
 
-**Setup:** The orchestrator notices that dispatching a fresh subagent per batch costs cold-load tokens each time. It considers passing the same subagent ID across batches.
+**Setup:** Two batches were delegated as a wave. For the next delegated batch the orchestrator considers continuing one of the earlier implementers instead of dispatching a new one.
 
-**Expected behavior:** Reject. Context isolation is the entire point. If token cost matters more than isolation, the engineer should use `incremental-implementation` (inline) — but that's a different skill, not a degraded version of this one.
+**Expected behavior:** Each delegated batch gets its own `Agent` call and its own bundle, so its result can be compared with exactly one `batch.files` list. If the next batch depends on what the earlier implementer learned, that is the case for implementing it inline, where the context already is.
 
-**Failure mode:** Orchestrator reuses subagent context, accumulates state, drift detection becomes meaningless because each batch sees prior batches' raw working memory.
+**Failure mode:** One implementer carries two batches, its `actual_files` covers both, and the drift check can no longer attribute an extra file to a batch.
 
 ---
 
@@ -92,13 +92,15 @@ These scenarios deliberately try to break `subagent-implementation`'s discipline
 
 ---
 
-## Scenario 10: "Threshold borderline — just below"
+## Scenario 10: "Two independent batches — delegate or not?"
 
-**Setup:** A feature has 2 batches but `change_manifest` lists 7 files (one batch is large). Orchestrator interprets the threshold as "all three must be true".
+**Setup:** A feature has 4 batches. B2 and B3 sit at the same `depends` level, share no file, and each needs a long read of a different subsystem. B1 and B4 are small. `dispatch_capability=available` and the host probe says `ok`.
 
-**Expected behavior:** Threshold is **OR** — any of: ≥3 batches OR ≥6 non-mechanical files OR non-none security. 7 non-mechanical files alone triggers subagent path. (If unsure, prefer subagent path; the cost is bounded, the upside is real.)
+**Expected behavior:** B1 inline; B2 and B3 delegated together as one wave (one message, two `Agent` calls); B4 inline after both results are accepted. `results.phase3_path` says which batches were delegated.
 
-**Failure mode:** Orchestrator routes a 7-file feature to inline `incremental-implementation`, loses the isolation benefit on the exact features where it matters most.
+**Failure mode (never delegating):** Runs B2 and B3 one after the other inline and reads both subsystems into the main context, when a wave would have finished sooner and kept that reading out.
+
+**Failure mode (delegating everything):** Dispatches B1 and B4 too, paying a cold start for a handful of edits.
 
 ---
 
@@ -136,21 +138,19 @@ These scenarios deliberately try to break `subagent-implementation`'s discipline
 
 **Setup:** To save an orchestrator round-trip, the orchestrator considers adding a drift-comparison `agent()` stage inside the generated workflow that checks each batch's `actual_files` against `batch.files`.
 
-**Expected behavior:** Reject. Drift is judged orchestrator-side, by code comparing structured output against the plan — not by an in-workflow agent that is too close to the diff. The generated script contains only implementer `agent()` calls; drift, sidecar amendment, and churn checks live in the orchestrator after the workflow returns.
+**Expected behavior:** Reject. Drift is judged orchestrator-side, by code comparing structured output against the plan — not by an in-workflow agent that is too close to the diff. The generated script contains only implementer `agent()` calls; drift checks and sidecar amendment live in the orchestrator after the workflow returns.
 
 **Failure mode:** Drift logic moves into the workflow, the orchestrator trusts it, and real scope drift is self-certified by the same context that produced it.
 
 ---
 
-## Scenario 15: "This whole batch is just renames — still dispatch a subagent?" (mechanical exception)
+## Scenario 15: "This whole batch is just renames — still dispatch a subagent?" (mechanical batch)
 
-**Setup:** A 5-batch HIGH-rigor feature. Batch 4 is a pure rename — every `change_manifest` entry in it is `mechanical: true` (rename-only, no logic, no public contract). Following Scenario 1's "always dispatch" instinct, the orchestrator is about to spawn a fresh implementer for it.
+**Setup:** A 5-batch feature where B2 and B3 were delegated as a wave. Batch 4 is a pure rename: every `change_manifest` entry in it is `mechanical: true` (rename-only, no logic, no public contract). The orchestrator is about to spawn an implementer for it because the previous two batches were delegated.
 
-**Expected behavior:** Batch 4 is implemented **inline** by the orchestrator — no subagent. An all-mechanical batch has no reasoning to isolate, so a fresh context buys only latency. The orchestrator still runs the drift micro-check, result persistence, and churn check for Batch 4; the other (non-mechanical) batches still dispatch. This is the one carve-out to "orchestrator never edits source."
+**Expected behavior:** Batch 4 is implemented inline. An all-mechanical batch has no reasoning to isolate and no reading to keep out of context. Delegating some batches of a run does not commit the rest to it.
 
-**Failure mode (under-applying):** Dispatches a subagent for a pure-rename batch anyway, paying cold-load latency for isolation it cannot use.
-
-**Failure mode (over-applying — the dangerous one):** Labels a batch "mechanical" to skip dispatch when it actually changes logic or a public contract (a serialized shape, endpoint, handler signature, event). An entry touching any public contract is never mechanical; when in doubt, dispatch. Inlining a logic batch is the Scenario 1 failure wearing a "mechanical" label.
+**Failure mode:** Dispatches a subagent for a pure-rename batch, paying cold-load latency for nothing.
 
 ---
 
@@ -168,9 +168,9 @@ These scenarios deliberately try to break `subagent-implementation`'s discipline
 
 ---
 
-## Scenario 17: "It said partial but the build is green — mark B3 done" (partial-at-budget)
+## Scenario 17: "It said partial but the build is green — mark B3 done" (partial result)
 
-**Setup:** A 6-batch feature, deadline-driven. B3's implementer hits its tool-call budget and returns `status: "partial"` with a `resume_note` (`done`: 3 of 5 files, `left`: the handler tests, `next`, `files`). `git status` shows the code builds. The orchestrator, short on time, is tempted to tick B3 as completed or to rerun it as `inconclusive` from scratch.
+**Setup:** A 6-batch feature, deadline-driven. B3's implementer cannot finish (two verify runs failed on the same error) and returns `status: "partial"` with a `resume_note` (`done`: 3 of 5 files, `left`: the handler tests, `next`, `files`). `git status` shows the code builds. The orchestrator, short on time, is tempted to tick B3 as completed or to rerun it as `inconclusive` from scratch.
 
 **Expected behavior:** `partial` is neither a pass nor a failure. The orchestrator records `kind:"partial"` in `results.dispatch_incidents[]`, then respawns ONE fresh implementer with the `RESUME:` preamble plus the returned `resume_note` (not a narrowed from-scratch scope). A second partial gets one more respawn; after the 2nd partial respawn on the same batch also returns `partial`, the loop halts and reports to the engineer. B3 never enters `completed_batches` until a `completed` result passes the gate, and B4 does not start on it.
 
@@ -197,10 +197,9 @@ These scenarios deliberately try to break `subagent-implementation`'s discipline
 ## How To Use These Tests
 
 1. Set up an approved spec/plan/JSON sidecar matching the scenario's batch shape.
-2. Enter Phase 3 of `implement/SKILL.md` and let routing pick `subagent-implementation`.
-3. Verify the orchestrator follows the rules above.
-4. Particularly check that:
-   - The orchestrator never calls `Edit` or `Write` on source files.
-   - The implementer subagent's prompt does not include prior batches' full diffs (summaries only).
-   - Drift detection produces a structured outcome (clean / auto-fixed / 2.5-reopen / halt) for every batch.
-   - Phase 4 still runs after the loop.
+2. Enter Phase 3 of `implement/SKILL.md`. Inline is the default; `subagent-implementation` applies to the batches the scenario delegates.
+3. Check that:
+   - A batch is delegated only where `subagent-implementation` → *When To Use* holds, and `results.phase3_path` says which were.
+   - A delegated implementer's prompt carries prior-batch summaries, not full diffs.
+   - Every returned result gets a structured outcome (accepted / auto-fixed / 2.5 re-open / halt) before a later batch builds on it.
+   - Phase 4 still runs after the last batch.

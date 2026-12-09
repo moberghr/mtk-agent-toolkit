@@ -1131,7 +1131,7 @@
       "source": ".claude/references/implement-preflight.md",
       "target": ".claude/references/implement-preflight.md",
       "action": "sync",
-      "description": "Phase 2.9 pre-flight detail for implement — collision check, dispatch-capability probe, inline-MAX compensations, and baseline evidence capture"
+      "description": "Phase 2.9 pre-flight detail for implement — collision check, dispatch-capability probe, inline reviewer passes when lanes cannot be forked, and baseline evidence capture"
     },
     "references/implement-review-lanes.md": {
       "source": ".claude/references/implement-review-lanes.md",
@@ -1339,7 +1339,7 @@
       "source": ".claude/skills/subagent-implementation/SKILL.md",
       "target": ".claude/skills/subagent-implementation/SKILL.md",
       "action": "sync",
-      "description": "Per-batch subagent-driven implementation for large features (3+ batches, 6+ non-mechanical files, or non-none security_impact); orchestrator-side drift checks"
+      "description": "Delegating an implement batch to an implementer subagent when it pays (parallel waves, context-heavy batches); orchestrator-side result and drift checks"
     },
     "skills/code-review-and-quality/SKILL.md": {
       "source": ".claude/skills/code-review-and-quality/SKILL.md",
@@ -3136,7 +3136,7 @@
       "source": "scripts/host-load-probe.sh",
       "target": "scripts/host-load-probe.sh",
       "action": "sync",
-      "description": "One-line host-load verdict (1-minute load per core vs MTK_HOST_LOAD_MAX) so implement pre-flight and killed-mid-batch recovery route to inline-MAX instead of dispatching implementers onto an overloaded host"
+      "description": "One-line host-load verdict (1-minute load per core vs MTK_HOST_LOAD_MAX) so implement pre-flight and killed-mid-batch recovery fall back to inline implementation instead of dispatching implementers onto an overloaded host"
     },
     "references/delta-spec-model.md": {
       "source": ".claude/references/delta-spec-model.md",
