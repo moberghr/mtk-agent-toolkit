@@ -34,19 +34,18 @@ Compute after Phase 2, from the JSON sidecar at `docs/specs/<date>-<slug>.json`,
 | 8–11 | HIGH |
 | ≥ 12 | MAX |
 
-**Hard-trigger floor:** any of `plan.batches.length >= 3`, the count of non-mechanical `change_manifest` entries `>= 6`, or `security_impact != "none"` forces the level to at least HIGH regardless of score. An entry is **mechanical** only when it changes no logic and no public contract — rename-only, formatting-only, or otherwise no-behavioral-change; an entry touching any public contract — including a serialized shape, persisted schema, or wire format — is never mechanical; mechanical entries are still implemented and verified, they just don't count toward the floor or the size score. These are the long-standing subagent-path triggers — the score scales ceremony continuously *between* them; it never relaxes them.
+**Hard-trigger floor:** any of `plan.batches.length >= 3`, the count of non-mechanical `change_manifest` entries `>= 6`, or `security_impact != "none"` forces the level to at least HIGH regardless of score. An entry is **mechanical** only when it changes no logic and no public contract — rename-only, formatting-only, or otherwise no-behavioral-change; an entry touching any public contract — including a serialized shape, persisted schema, or wire format — is never mechanical; mechanical entries are still implemented and verified, they just don't count toward the floor or the size score. The score scales ceremony continuously *between* these floors; it never relaxes them.
 
 What the level dials:
 
 | Dial | LIGHT | STANDARD | HIGH | MAX |
 |---|---|---|---|---|
-| Phase 3 path | inline | inline | subagent | subagent |
+| Phase 3 path | inline; a batch is delegated only when it pays (`subagent-implementation` → *When To Use*) | same | same | same |
+| Baseline capture before the first edit (Phase 2.9) | on request | on request | always | always |
 | Phase 4 Stage 2 reviewers | conditional (per Stage 2 rules) | conditional | `test-reviewer` + `context-miner` always; `architecture-reviewer` if boundary/slice condition applies | both + `silent-failure-hunter` + `context-miner` |
 | `MTK_AUTO_PROCEED` eligibility | yes | yes | no | no |
 
-> **The Phase 3 dial names a path, not a guarantee.** `subagent` is what HIGH/MAX *prescribes*; whether the session can dispatch at all is probed at Phase 2.9 and recorded as `dispatch_capability`. When dispatch is forbidden or unavailable, HIGH/MAX runs the **inline-MAX profile** (Phase 2.9) with its compensations named — it does not silently become a STANDARD-shaped inline run, and it does not lower the level.
-
-**Per-batch mechanical exception (Phase 3 path).** Even at HIGH/MAX, an individual batch whose `change_manifest` entries are *all* mechanical (per the mechanical definition above) runs **inline**, not through a fresh implementer subagent — context isolation buys nothing when a batch changes no logic and no contract. The subagent path governs the non-mechanical batches; a pure config/rename/formatting batch inside an otherwise-HIGH run is implemented inline, with the orchestrator's drift micro-check and verification still applied. See `subagent-implementation/SKILL.md`.
+> **The level does not choose the Phase 3 path.** Rigor sizes the review and the evidence, not who types the code. Earlier versions forced one fresh implementer subagent per batch at HIGH/MAX; with current models that added start-up cost, re-reading and kill recovery without a measured gain, so delegation is now a per-batch judgment. Whether the session can dispatch at all is still probed at Phase 2.9 (`dispatch_capability`), because it decides whether reviewer lanes can be forked.
 
 State the score and level in one line in the Phase 2.5 gate rendering (e.g. `Rigor: HIGH (score 9 — 3 batches, 8 files, security_impact=new-auth-path)`) so the engineer sees why the ceremony is sized the way it is. When any `change_manifest` entries are mechanical, surface the split in that line so the engineer can veto the discount (e.g. `Rigor: STANDARD (score 4 — 8 files, 6 mechanical)`).
 

@@ -53,16 +53,15 @@ graph TD
         OV["## Overview"]
         WTU["## When To Use"]
         WF["## Workflow"]
+    end
+
+    subgraph Optional
+        WNTU["## When NOT To Use"]
         VER["## Verification"]
     end
 
-    subgraph Recommended
-        WNTU["## When NOT To Use"]
-        RU["## Rules"]
-    end
-
-    FM --> OV --> WTU --> WF --> VER
-    VER -.-> WNTU -.-> RU
+    FM --> OV --> WTU --> WF
+    WF -.-> WNTU -.-> VER
 ```
 
 ### Required Sections
@@ -71,15 +70,14 @@ graph TD
 |:---|:---|
 | `## Overview` | What this skill ensures — one paragraph |
 | `## When To Use` | Concrete trigger conditions (not a workflow summary) |
-| `## Workflow` | Step-by-step process the agent follows |
-| `## Verification` | How to confirm the skill was applied correctly |
+| `## Workflow` | What the agent does: the goal, the steps whose order matters, and each rule in the step it governs |
 
 ### Recommended Sections
 
 | Section | Purpose |
 |:---|:---|
 | `## When NOT To Use` | Prevents misapplication |
-| `## Rules` | Numbered rules that can be cited in review findings |
+| `## Verification` | Completion criteria the workflow does not already state — never a checklist that repeats the steps |
 
 ---
 

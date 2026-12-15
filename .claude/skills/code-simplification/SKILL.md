@@ -9,7 +9,7 @@ user-invocable: false
 
 ## Overview
 
-Simplify only verified code, only in the task's files. On Claude Code, run the built-in `/simplify` on the change; elsewhere, apply the same pass by hand. Then re-run build and tests.
+Simplify only verified code, only in the task's files, and leave behavior unchanged. On Claude Code, run the built-in `/simplify` on the change; elsewhere, apply the same pass by hand. Then re-run build and tests.
 
 ## When To Use
 
@@ -23,7 +23,3 @@ Simplify only verified code, only in the task's files. On Claude Code, run the b
 - audit-trail and compliance logging
 - authn/authz checks, secret handling and redaction, trust-boundary validation
 - migrations, and guards on delete/destructive operations
-
-## Verification
-
-- [ ] Behavior unchanged; build and tests pass; no carve-out removed or collapsed

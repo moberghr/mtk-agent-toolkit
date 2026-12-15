@@ -54,6 +54,8 @@ Look for an existing implementation of the capability under any name.
    - one-line summary of what it does
    - whether it can be reused, extended, or is genuinely different
 
+A grep miss is not a confirmed absence: if the capability is generic, widen the search with synonyms before declaring `PASS`.
+
 ## Existing-Plan Reconciliation Mode
 
 Invoked by `implement` Phase 0.7 when the input is a **pre-written plan**
@@ -93,14 +95,3 @@ work is waste and a drift risk, so reconcile the plan against current code
 - An existing implementation the spec would duplicate → `BLOCKED`; revise the spec to reuse or extend it before the gate.
 - A near match that could be extended → `PROCEED_WITH_CHANGES`; the engineer decides, and a deviation is justified in writing.
 - No match after synonyms → `PASS`.
-
-## Rules
-
-- A grep miss is not a confirmed absence. If the capability is generic, widen the search with synonyms before declaring `PASS`.
-- Read-only: it reports, the caller decides.
-
-## Verification
-
-- [ ] The query ran with output captured, and at least one synonym was tried
-- [ ] In reconciliation mode, every supplied batch is classified with `file:line` evidence
-- [ ] Verdict matches the strongest match found

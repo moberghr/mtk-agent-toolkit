@@ -1,6 +1,6 @@
 {
-  "version": "9.10.2",
-  "updated": "2026-11-17",
+  "version": "9.14.0",
+  "updated": "2026-12-15",
   "description": "MTK (Moberg Toolkit) — language-agnostic workflow skills with pluggable tech stacks (.NET, Python, TypeScript). Commands, agents, references, and settings for consistent AI-assisted development.",
   "source": "https://github.com/moberghr/mtk-agent-toolkit",
   "coding-guidelines": {
@@ -183,7 +183,7 @@
       "source": ".claude/references/implement-preflight.md",
       "target": ".claude/references/implement-preflight.md",
       "action": "sync",
-      "description": "Phase 2.9 pre-flight detail for implement — collision check, dispatch-capability probe, inline-MAX compensations, and baseline evidence capture"
+      "description": "Phase 2.9 pre-flight detail for implement — collision check, dispatch-capability probe, inline reviewer passes when lanes cannot be forked, and baseline evidence capture"
     },
     "references/implement-review-lanes.md": {
       "source": ".claude/references/implement-review-lanes.md",
@@ -214,6 +214,12 @@
       "target": ".claude/references/env-knobs.md",
       "action": "sync",
       "description": "Full table of every MTK_* environment knob, its default and effect, split out of AGENTS.md so the always-loaded constitution carries routing decisions rather than a reference table."
+    },
+    "references/claude-code-token-knobs.md": {
+      "source": ".claude/references/claude-code-token-knobs.md",
+      "target": ".claude/references/claude-code-token-knobs.md",
+      "action": "sync",
+      "description": "Claude Code's own token, output, subagent, compaction and thinking knobs with defaults and the date they were read from its docs; not MTK settings."
     },
     "references/domain-finance.md": {
       "source": ".claude/references/domain-finance.md",
@@ -385,7 +391,7 @@
       "source": ".claude/skills/subagent-implementation/SKILL.md",
       "target": ".claude/skills/subagent-implementation/SKILL.md",
       "action": "sync",
-      "description": "Per-batch subagent-driven implementation for large features (3+ batches, 6+ non-mechanical files, or non-none security_impact); orchestrator-side drift checks"
+      "description": "Delegating an implement batch to an implementer subagent when it pays (parallel waves, context-heavy batches); orchestrator-side result and drift checks"
     },
     "skills/code-review-and-quality/SKILL.md": {
       "source": ".claude/skills/code-review-and-quality/SKILL.md",
@@ -503,6 +509,12 @@
       "target": "hooks/config-guard.sh",
       "action": "sync",
       "description": "PreToolUse hook that hard-denies Edit/Write changes weakening a linter, analyzer or formatter config (added suppression codes, rules switched off, new ignore-file lines) unless the engineer listed the path in .mtk/config-guard-allow within 24h"
+    },
+    "hooks/failure-critic.sh": {
+      "source": "hooks/failure-critic.sh",
+      "target": "hooks/failure-critic.sh",
+      "action": "sync",
+      "description": "PostToolUseFailure hook (Bash): advisory failure-loop critic in pure bash; counts consecutive failures of the same command per session in .mtk/sessions/<session>/failure-streak (git-ignored .mtk only, mode 0600), silent on the first, one line on the second, quoted error history and a change-approach instruction from the third; cleared by evidence-ledger.sh on success; MTK_FAILURE_CRITIC=0 disables; never blocks"
     },
     "hooks/compact-archive.sh": {
       "source": "hooks/compact-archive.sh",
@@ -711,6 +723,12 @@
       "action": "sync",
       "description": "Shared hook helpers for parsing Claude Code payloads and persisting session-scoped state"
     },
+    "hooks/lib/python-resolve.sh": {
+      "source": "hooks/lib/python-resolve.sh",
+      "target": "hooks/lib/python-resolve.sh",
+      "action": "sync",
+      "description": "Sourced helper: finds a working Python 3.8+ by running it (python3, python, py -3) as MTK_PYTHON_CMD; defines a python3 shell function only on Git Bash/Cygwin or with MTK_PYTHON_PROBE=1"
+    },
     "hooks/lib/shrink-guard.sh": {
       "source": "hooks/lib/shrink-guard.sh",
       "target": "hooks/lib/shrink-guard.sh",
@@ -740,6 +758,12 @@
       "target": ".mtkignore",
       "action": "sync",
       "description": "Single source of truth for paths excluded from MTK scans (S1.14)"
+    },
+    ".gitattributes": {
+      "source": ".gitattributes",
+      "target": ".gitattributes",
+      "action": "sync",
+      "description": "Line-ending policy: * text=auto eol=lf so shell scripts keep LF on Windows checkouts (validate-toolkit checks it)"
     },
     "hooks/check-prerequisites.sh": {
       "source": "hooks/check-prerequisites.sh",
@@ -1354,7 +1378,7 @@
       "source": "scripts/host-load-probe.sh",
       "target": "scripts/host-load-probe.sh",
       "action": "sync",
-      "description": "One-line host-load verdict (1-minute load per core vs MTK_HOST_LOAD_MAX) so implement pre-flight and killed-mid-batch recovery route to inline-MAX instead of dispatching implementers onto an overloaded host"
+      "description": "One-line host-load verdict (1-minute load per core vs MTK_HOST_LOAD_MAX) so implement pre-flight and killed-mid-batch recovery fall back to inline implementation instead of dispatching implementers onto an overloaded host"
     },
     "references/delta-spec-model.md": {
       "source": ".claude/references/delta-spec-model.md",
@@ -1469,6 +1493,12 @@
       "target": "lessons/contributed/README.md",
       "action": "sync",
       "description": "Intake/curation contract for team-wide contributed lessons (validated by validate-lesson-pr.yml, human-merged)"
+    },
+    "lessons/contributed/2026-11-20-gitless-copy-lints-node-modules.md": {
+      "source": "lessons/contributed/2026-11-20-gitless-copy-lints-node-modules.md",
+      "target": "lessons/contributed/2026-11-20-gitless-copy-lints-node-modules.md",
+      "action": "sync",
+      "description": "Contributed lesson: compare lint results against HEAD on changed files or a real worktree, never a git-less copy with symlinked node_modules"
     },
     "skills/setup-refresh/SKILL.md": {
       "source": ".claude/skills/setup-refresh/SKILL.md",

@@ -457,6 +457,20 @@ else
   fi
 fi
 
+# LF line endings: a CR in a shell script breaks it on Linux and macOS ("\r:
+# command not found"), and Windows checkouts add one unless .gitattributes pins
+# eol=lf. One grep pass over the tracked files, no process per file. Captured in a
+# variable, not piped into an early-exiting consumer (S3.17).
+[ -f .gitattributes ] || fail "Missing file: .gitattributes (needs '* text=auto eol=lf')"
+grep -Eq '^\*[[:space:]].*eol=lf' .gitattributes || fail ".gitattributes has no '* ... eol=lf' rule"
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  cr_files="$(git ls-files -z --cached --others --exclude-standard -- hooks scripts tests \
+    | xargs -0 grep -lI $'\r' /dev/null 2>/dev/null || true)"
+  if [ -n "$cr_files" ]; then
+    fail "CR (CRLF) line ending in: $(awk 'NR==1' <<< "$cr_files") ($(awk 'END{print NR}' <<< "$cr_files") file(s) under hooks/, scripts/, tests/) — convert to LF (dos2unix) and keep .gitattributes eol=lf"
+  fi
+fi
+
 # Internal project names must not ship. Every manifest-listed file is distributed
 # to other teams' repos, so a client or internal codename in a skill, reference,
 # hook or test leaks it. Specs, plans and the changelog are working history and
@@ -570,7 +584,6 @@ for skill in "${manifest_skill_paths[@]+"${manifest_skill_paths[@]}"}"; do
     # Tech stack skills are declarative — no Workflow section.
     require_section "$skill" '^## Overview'
     require_section "$skill" '^## When To Use'
-    require_section "$skill" '^## Verification'
   elif grep -qE '^## (Phase [0-9]|STEP [0-9]|Process|Modes|Route Table)' "$skill"; then
     # Phase-based workflow skills (ex-entry-points dispatched via /mtk router).
     # They use phase/step headers instead of the standard anatomy. At least one ## section required.
@@ -579,8 +592,9 @@ for skill in "${manifest_skill_paths[@]+"${manifest_skill_paths[@]}"}"; do
     # Workflow skills require full anatomy.
     require_section "$skill" '^## Overview'
     require_section "$skill" '^## When To Use'
+    # `## Verification` is optional (S2.2): keep one only for completion criteria
+    # the workflow does not already state.
     require_section "$skill" '^## Workflow'
-    require_section "$skill" '^## Verification'
   fi
 done
 

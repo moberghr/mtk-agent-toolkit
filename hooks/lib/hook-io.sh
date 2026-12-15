@@ -5,6 +5,13 @@ set -euo pipefail
 # shellcheck source=shrink-guard.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/shrink-guard.sh"
 
+# Python found by running it (Git Bash/Cygwin only; a no-op elsewhere). Absent
+# lib (older partial install) => plain python3.
+# shellcheck source=python-resolve.sh
+_mtk_pyres="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/python-resolve.sh"
+if [ -f "$_mtk_pyres" ]; then . "$_mtk_pyres"; fi
+unset _mtk_pyres
+
 # Shared helpers for Claude Code hook payload parsing and session-scoped state.
 # Supports both legacy flat payloads ({"command": ...}) and nested tool_input
 # payloads ({"tool_input": {"command": ...}}) using only the portable tools

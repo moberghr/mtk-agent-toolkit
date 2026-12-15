@@ -178,7 +178,7 @@
     },
 
     "dispatch_capability": {
-      "description": "Whether this session can dispatch implementer subagents at all, probed at implement Phase 2.9 before Phase 3 promises a path. forbidden|unavailable at HIGH/MAX selects the inline-MAX profile; it never lowers the rigor level.",
+      "description": "Whether this session can dispatch implementer subagents at all, probed at implement Phase 2.9. forbidden|unavailable means every batch is implemented inline and reviewer lanes run as inline fresh passes; it never lowers the rigor level.",
       "enum": ["available", "forbidden", "unavailable"]
     },
 

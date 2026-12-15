@@ -60,6 +60,13 @@ tech-stack skill). Axes, security first:
 - **Tests** — list every new or modified public method and confirm a test calls it; gaps are
   `warning`, or `critical` when the method moves money, handles auth, or mutates data.
   Assertions must be able to fail.
+- **Changed constants** — for each changed timeout, TTL, retry count, batch or page size, rate
+  limit, threshold, and money or time unit, write `name: old → new (unit)` and say whether the
+  new value suits how the code uses it, citing the caller or config that shows it. A unit change
+  (seconds ↔ milliseconds, cents ↔ whole units) with no matching change at the callers is a
+  finding: `critical` when it moves money, else `warning`. An implausible value with no unit
+  change is a `warning`. Both use the existing schema fields (`rule` = the guideline or rule
+  breached, no new `category`).
 - **Consistency** — matches the sampled neighbours in placement, naming and test style.
 
 ## Step 4: Output

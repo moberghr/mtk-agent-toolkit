@@ -31,17 +31,10 @@ If the work grows beyond 3 files, introduces new architecture, or needs a formal
 
 ## Workflow
 
-Follow the phases below in order. Each phase loads what it needs and no more.
-
 ### Load Context (Progressive Disclosure)
 
 1. Follow `.claude/skills/context-engineering/SKILL.md` — it resolves the stack for the target paths (pass a target file, not `$PWD`, when the fix sits in a subtree) and loads the stack skill. If neither `AGENTS.md` nor `CLAUDE.md` exists, stop and tell the engineer to run `/mtk-setup`.
-2. Read only what the fix needs:
-   - **Always:** the coding guidelines from the tech stack's `## Reference Files`
-   - **If fix touches data layer/ORM:** the tech stack skill's `## ORM & Data Layer Guidance` (and `## Framework Patterns` for handler/HTTP code)
-   - **If fix touches auth/secrets/financial:** `.claude/references/domain-finance.md` (finance and security supplement)
-   - **If adding tests:** the testing supplement from the tech stack's `## Reference Files`
-   - **Before commit:** `.claude/references/pre-commit-review-list.md` if present
+2. Read what the fix touches, not everything: the coding guidelines from the tech stack's `## Reference Files`; the stack skill's `## ORM & Data Layer Guidance` (and `## Framework Patterns` for handler/HTTP code) for data-layer work; `.claude/references/domain-finance.md` for auth, secrets or financial state; the testing supplement when adding tests; `.claude/references/pre-commit-review-list.md` before a commit, if present.
 3. Resolve and scan relevant lessons. When `scripts/learnings.sh` is present, prefer the structured query (5-layer filter — proximity / recurrence / severity / validity / phase) over the flat markdown file:
    ```bash
    # Resolve the script: project copy first, else the plugin's copy.
@@ -49,7 +42,6 @@ Follow the phases below in order. Each phase loads what it needs and no more.
    bash "$LS" query --phase implement --files "<target file paths>" --max 8
    ```
    Falls back to scanning `tasks/lessons.md` directly when the script is absent from both the project and the plugin (older repos).
-4. Read the target file and its closest neighbors before editing.
 
 ### Execute The Fix Workflow
 
@@ -74,16 +66,7 @@ If scope grows past 1-3 files, **stop and self-escalate** instead of expanding i
 - **Several independent trivial fixes, no new contract** — the growth is just more small unrelated fixes (e.g. a review threw up 5 nits across 5 files) → escalate to **`batch-fix`**.
 - **One growing change past 3 files, a new handler/entity/slice, a new/changed public contract, or architectural re-planning** → escalate to **`implement`**.
 
-**Self-escalation procedure:**
-
-1. Summarize what's been discovered so far (root cause, files identified, why the scope grew).
-2. Invoke the router with the original fix description plus the discovered scope, using the marker the router catches:
-   - To batch-fix: `Skill(skill: "mtk", args: "<original description> — escalated from fix (batch): <short reason>")`
-   - To implement: `Skill(skill: "mtk", args: "<original description> — escalated from fix: <short reason>")`
-3. Do not continue editing. The router picks the target from the escalation marker.
-4. If the engineer prefers to keep the fix narrow, they can override by re-invoking `/mtk fix` with a scoped-down description.
-
-Silent scope creep past 3 files is a red flag — always escalate rather than quietly expanding.
+To escalate, summarize what was found (root cause, files, why the scope grew), stop editing, and invoke the router with the marker it catches: `Skill(skill: "mtk", args: "<original description> — escalated from fix (batch): <short reason>")` for batch-fix, or `… — escalated from fix: <short reason>` for implement. The engineer can keep the fix narrow by re-invoking `/mtk fix` with a scoped-down description.
 
 ### Final Report
 
@@ -94,18 +77,3 @@ Report briefly:
 - tests added or updated
 - build result
 - relevant test result
-
-## Critical Rules
-
-1. Read before editing.
-2. Match the local codebase pattern.
-3. Do not gold-plate unrelated improvements.
-4. Escalate instead of letting a quick fix become a hidden feature project.
-
-## Verification
-
-- [ ] Root cause was reproduced before fixing, a bug fix has a test that failed first, and a regression names its introducing commit or why not
-- [ ] Change stayed within 1-3 files; escalated to batch-fix (several independent fixes) or implement (new slice/contract/re-planning) if scope grew
-- [ ] Tests added or updated for the regression
-- [ ] Build is clean and relevant tests pass
-- [ ] Final report lists files changed, root cause, tests, and verification evidence

@@ -1151,7 +1151,9 @@ fi
 #
 # Past the deadline a short command now gets one quick, conservative check
 # instead of a deny: plain characters only, and none of the words any
-# destructive rule keys on. It costs no process. A command it cannot clear is
+# destructive rule keys on, as a token of its own or the last part of a path
+# (a word inside a path or a longer name, like the `source` in every
+# /Users/x/source/repos path, does not count). It costs no process. A command it cannot clear is
 # still denied, so a timeout never lets a destructive command through; it only
 # lets through text that has no way to spell one. Over MTK_GATE_FALLBACK_MAX_BYTES,
 # or when the nesting bound (not the clock) fired, the old deny stands.
@@ -1175,20 +1177,33 @@ mtk_gate_fallback_safe() {
   # Quotes can split a word (r''m, "r"m); drop them before matching words.
   t="${t//\'/}"; t="${t//\"/}"
   local b='(^|[^A-Za-z0-9_])' e='([^A-Za-z0-9_]|$)'
+  # A risky word counts only as a whole token: a word of its own, or the last
+  # part of a path (/bin/rm, C:/Windows/cmd.exe), with an optional .exe/.com.
+  # Glued to a word character, "-" or "." before it, or to a word character,
+  # "-", "." or "/" after it, it is part of a longer name or the middle of a
+  # path (/Users/me/source/repos, -Users-me-source-repos-x, fix/drop-old,
+  # src/drop-table.ts), which runs nothing. Anywhere else it counts, not only
+  # at the start of a command: a token that follows ssh, timeout, nice, watch
+  # and the like can still be the command, and this check does not parse that.
+  local tb='(^|[^A-Za-z0-9_.-])' te='(\.(exe|com))?([^A-Za-z0-9_./-]|$)'
   # Words any destructive or download rule keys on, shells and SQL clients
   # (which run text this check does not read), and script files (whose
   # contents the full gate scans).
-  local words="${b}(rm|rmdir|unlink|shred|drop|truncate|delete|hard|eval|exec|execdir|source|alias|function|xargs|curl|wget|base64|g?awk|mawk|nawk|perl|ruby|bash|sh|zsh|dash|ksh|fish|csh|tcsh|pwsh|powershell|cmd|psql|mysql|mariadb|sqlcmd|sqlite3|usql)${e}"
+  local words="${tb}(rm|rmdir|unlink|shred|drop|truncate|delete|hard|eval|exec|execdir|source|alias|function|xargs|curl|wget|base64|g?awk|mawk|nawk|perl|ruby|bash|sh|zsh|dash|ksh|fish|csh|tcsh|pwsh|powershell|cmd|psql|mysql|mariadb|sqlcmd|sqlite3|usql)${te}"
+  # The same words as flags (reset --hard and its --ha/--har abbreviations,
+  # find -delete/-exec, push/branch --delete), which the token rule above
+  # treats as glued to "-".
+  local flags="${tb}--?(hard|har|ha|drop|truncate|delete|exec|execdir)([^A-Za-z0-9_./-]|$)"
   local scripts='\.(sh|bash|zsh|sql|ps1|bat|cmd)([^A-Za-z0-9_]|$)'
   local dot="(^|[;&|${nl}])[[:space:]]*\.[[:space:]]"
   local findok="(^|[[:space:]])-ok(dir)?${e}"
   local gitc='(^|[[:space:]])-c[[:space:]]+[^[:space:]]*='
   shopt -q nocasematch && _nc=1
   shopt -s nocasematch
-  if [[ $t =~ $words || $t =~ $scripts || $t =~ $dot || $t =~ $findok || $t =~ $gitc ]]; then
+  if [[ $t =~ $words || $t =~ $flags || $t =~ $scripts || $t =~ $dot || $t =~ $findok || $t =~ $gitc ]]; then
     rc=1
-  elif [[ $t =~ ${b}push${e} ]] && [[ $t =~ (force|mirror|\+|(^|[[:space:]])[+]?:|(^|[[:space:]])-[a-z]*[fd]) ]]; then
-    rc=1   # push with a force, delete or mirror spelling
+  elif [[ $t =~ ${b}push${e} ]] && [[ $t =~ (force|mirror|\+|(^|[[:space:]])[+]?:|(^|[[:space:]])-[a-z]*[fd]|(^|[[:space:]])--(for|de|mi)) ]]; then
+    rc=1   # push with a force, delete or mirror spelling (abbreviations too)
   elif [[ $t =~ ${b}clean${e} ]] && [[ $t =~ (force|(^|[[:space:]])-[a-z]*f) ]]; then
     rc=1   # clean -f
   else

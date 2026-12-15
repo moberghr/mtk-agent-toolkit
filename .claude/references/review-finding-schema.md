@@ -149,5 +149,19 @@ read too; say why in the rationale.
 
 Each dispatched lane records one of `PASS` · `NEEDS_CHANGES` · `ABSTAINED` · `NO_RESPONSE`.
 `NO_RESPONSE` = `ABSTAINED`; the aggregate cannot be `PASS` while any lane abstained (it is
-`NEEDS_HUMAN_REVIEW`). Report the roster, dedupe by `(file, line, rule)`, never hide an abstention
-behind a retry. With `MTK_WF_UUID` set, count review iterations with `workflow-artifact.sh remediation <uuid> review`.
+`NEEDS_HUMAN_REVIEW`). Report the roster, merge duplicates per *Merging findings* below, never hide an
+abstention behind a retry. With `MTK_WF_UUID` set, count review iterations with `workflow-artifact.sh remediation <uuid> review`.
+
+## Merging findings (orchestrator)
+
+When lanes overlap, merge in two steps:
+
+1. Exact match first: the same `file`, `line` and `rule` is one finding.
+2. Then, two findings with the same `file` and the same `category`, whose `line` values are within
+   3 of each other, are one finding. Keep the one with the higher `severity`, then the one with
+   the more specific `evidence` (a `snippet` or a cited caller over a bare rationale). Append the
+   other lanes that raised it to the kept finding's `rationale` as `also raised by: <lane>`.
+   The kept finding keeps its own `id` and UID; the dropped one's UID is retired, not carried over.
+
+Findings of different `category` values on the same lines are never merged. A finding with no
+`category` is merged only by step 1, since an unset value says nothing about sameness.

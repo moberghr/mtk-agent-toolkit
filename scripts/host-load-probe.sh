@@ -8,7 +8,7 @@ set -euo pipefail
 # A 2026-09 field run dispatched implementers onto a host with load ~100: builds
 # that take 20 s took 5–15 min, two implementers died at the harness's 10-minute
 # no-output watchdog, and the recovery respawned into the same conditions. This
-# probe lets both places route to the inline-MAX profile instead.
+# probe lets both places fall back to inline implementation instead.
 #
 # Usage:
 #   bash scripts/host-load-probe.sh [--json] [--max <per-core>] [--load <x> --cores <n>]
