@@ -4,6 +4,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [9.14.0] - 2026-12-15
+
 ### Added
 
 - **Failure-loop hint.** A new `hooks/failure-critic.sh` runs on `PostToolUseFailure` for the Bash tool. It counts how many times in a row the same command has failed in the session. The first failure is silent. The second adds one line telling the model to compare this error with the previous one before running the command again. From the third on it shows the stored first lines of the last failures (at most 5, framed as tool output), says whether they are the same or changing, and tells the model to stop re-running the command and change approach. A different command starts a new count, and a success of the same command clears it (`hooks/evidence-ledger.sh`, with no extra process on a successful call unless a streak exists). It never blocks, uses no python, keeps its state in the git-ignored session store at mode 0600, and is turned off with `MTK_FAILURE_CRITIC=0`. It rests on a failing Bash command firing `PostToolUseFailure`, which the Claude Code docs imply but do not state in one sentence.
