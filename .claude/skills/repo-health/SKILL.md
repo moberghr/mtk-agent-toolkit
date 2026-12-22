@@ -43,7 +43,7 @@ Writes `.claude/repo-health-latest.md` (always) and `.claude/repo-health-latest.
 
    Drift annotates asset 2 as `🟨 audit drift: N citations`; it never changes the status. Unstamped docs are skipped silently.
 
-4. **Merge gate.** `bash scripts/merge-gate-check.sh` (`--json` for the JSON file). Read-only through `gh`: a CI workflow on pull requests, a required status check, a required pull request, and CODEOWNERS over `.claude/` and the constitution. `unknown` means it could not be read; report it as unknown, never as a failure. Never change branch settings from this skill.
+4. **Merge gate.** `bash scripts/merge-gate-check.sh` (`--json` for the JSON file). Read-only through `gh`: a CI workflow on pull requests, a required status check, a required pull request, and CODEOWNERS over `.claude/` and the constitution, all as they are on the default branch. `unknown` means it could not be read; report it as unknown, never as a failure. Never change branch settings from this skill.
 
 5. **Mining** (unless `--no-mining`): `bash scripts/pr-review-mine.sh --prs <N>`. Fail-soft: without an authenticated `gh` it prints `Skipped: <reason>` and exits 0 — report that line, never phrases from memory. A phrase needs ≥2 distinct PRs; one reviewer repeating it in one PR is not a team norm. Boilerplate that slips through ("great work") goes on the `## Denylist` of `pr-mining-patterns.md`, then re-run; the denylist is never bypassed for one run. The default of 10 PRs suits a routine check; suggest `--prs 50` for a sweep every few weeks.
 

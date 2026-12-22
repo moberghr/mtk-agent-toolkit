@@ -17,6 +17,10 @@ set -euo pipefail
 #       an admin, 404 "Branch not protected" is a real no; 404 "Not Found" only
 #       says the token may not look.
 #
+# Workflows and CODEOWNERS are read from origin/<default branch>, so a feature
+# branch cannot make the gate look better than it is. Without that ref they come
+# from the working tree, and the detail says so.
+#
 # Usage: merge-gate-check.sh [--json]
 # Exit 0 always (advisory); 2 on a usage error.
 
@@ -26,7 +30,11 @@ case "${1:-}" in
   --json) JSON=1 ;;
   *) echo "usage: merge-gate-check.sh [--json]" >&2; exit 2 ;;
 esac
-command -v python3 >/dev/null 2>&1 || { echo "Merge gate: skipped (python3 not found)"; exit 0; }
+if ! command -v python3 >/dev/null 2>&1; then
+  if [ "$JSON" = 1 ]; then echo '{"branch": null, "items": [], "skipped": "python3 not found"}'
+  else echo "Merge gate: skipped (python3 not found)"; fi
+  exit 0
+fi
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT"
 
@@ -42,16 +50,23 @@ elif ! BRANCH="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.nam
   REASON="no GitHub repository or default branch found"
 else
   ENC="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$BRANCH")"
-  RULES_RC=0; gh api "repos/{owner}/{repo}/rules/branches/$ENC" > "$TMP/rules" 2>/dev/null || RULES_RC=$?
+  RULES_RC=0; gh api "repos/{owner}/{repo}/rules/branches/$ENC?per_page=100" > "$TMP/rules" 2>/dev/null || RULES_RC=$?
   # On an HTTP error gh prints the JSON body on stdout and the message on stderr; keep both.
   CLASSIC_RC=0; gh api "repos/{owner}/{repo}/branches/$ENC/protection" > "$TMP/classic" 2>"$TMP/classic.err" || CLASSIC_RC=$?
   [ "$CLASSIC_RC" -eq 0 ] || cat "$TMP/classic.err" >> "$TMP/classic"
 fi
 
-python3 - "$JSON" "$BRANCH" "$REASON" "$RULES_RC" "$CLASSIC_RC" "$TMP" <<'PY'
+REF=""
+for r in "${BRANCH:+origin/$BRANCH}" "$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true)" origin/main origin/master; do
+  if [ -n "$r" ] && git rev-parse -q --verify "refs/remotes/$r^{commit}" >/dev/null 2>&1; then REF="$r"; break; fi
+done
+
+python3 - "$JSON" "$BRANCH" "$REASON" "$RULES_RC" "$CLASSIC_RC" "$TMP" "$REF" <<'PY'
 import sys; sys.stdout.reconfigure(newline="\n")  # LF even on Windows python3: bash parses this output
-import fnmatch, glob, json, os, re
+import glob, json, os, re, subprocess
 as_json, branch, reason, rules_rc, classic_rc, tmp = sys.argv[1] == "1", sys.argv[2], sys.argv[3], sys.argv[4] == "0", sys.argv[5] == "0", sys.argv[6]
+ref = sys.argv[7]
+where = "" if ref else " (working tree: no default-branch ref here)"
 items = []
 
 def add(name, status, detail):
@@ -64,16 +79,42 @@ def read(path):
     except OSError:
         return ""
 
+def git(*args):
+    p = subprocess.run(["git"] + list(args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return p.stdout.decode("utf-8", "replace") if p.returncode == 0 else None
+
+def repo_read(path):  # None = no such file on the default branch
+    if ref:
+        return git("show", "%s:%s" % (ref, path))
+    return read(path) if os.path.isfile(path) else None
+
+def workflows():
+    if ref:
+        names = (git("ls-tree", "-z", "--name-only", ref, ".github/workflows/") or "").split("\0")
+    else:
+        names = glob.glob(".github/workflows/*")
+    return sorted(n for n in names if n.endswith((".yml", ".yaml")))
+
 # --- ci-workflow -------------------------------------------------------------
-flows = sorted(glob.glob(".github/workflows/*.yml") + glob.glob(".github/workflows/*.yaml"))
-def on_pr(path):
-    text = "\n".join(l.split("#", 1)[0] for l in read(path).splitlines())
-    return re.search(r"\b(pull_request|pull_request_target|merge_group)\b", text)
+flows = workflows()
+def on_pr(path):  # only the top-level on: block; an `if:` that names the event is no trigger
+    block, inside = [], False
+    for line in (repo_read(path) or "").splitlines():
+        line = line.split("#", 1)[0].rstrip()
+        m = re.match(r"""(?:on|"on"|'on')\s*:(.*)$""", line)
+        if m:
+            inside = True
+            block.append(m.group(1))
+        elif inside and line and not line[0].isspace() and line[0] not in "-]}":
+            break
+        elif inside:
+            block.append(line)
+    return re.search(r"\b(pull_request|pull_request_target|merge_group)\b", "\n".join(block))
 pr = [os.path.basename(f) for f in flows if on_pr(f)]
 if pr:
-    add("ci-workflow", "pass", "runs on pull requests: " + ", ".join(pr[:3]))
+    add("ci-workflow", "pass", "runs on pull requests: " + ", ".join(pr[:3]) + where)
 else:
-    add("ci-workflow", "fail", "no workflow under .github/workflows/ runs on pull requests" + (" (another CI system is not detected)" if not flows else ""))
+    add("ci-workflow", "fail", "no workflow under .github/workflows/ runs on pull requests" + (" (another CI system is not detected)" if not flows else "") + where)
 
 # --- branch rules --------------------------------------------------------------
 def load(name):
@@ -114,12 +155,12 @@ for name, what in (("status-check", "a status check"), ("pull-request", "a pull 
             else "the branch rules could not be read")
 
 # --- codeowners ------------------------------------------------------------------
-owners = next((p for p in (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS") if os.path.isfile(p)), None)
+owners = next((p for p in (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS") if repo_read(p) is not None), None)
 if not owners:
-    add("codeowners", "fail", "no CODEOWNERS file")
+    add("codeowners", "fail", "no CODEOWNERS file" + where)
 else:
     entries = []
-    for line in read(owners).splitlines():
+    for line in (repo_read(owners) or "").splitlines():
         parts = line.split("#", 1)[0].split()
         if parts:
             entries.append((parts[0], len(parts) > 1))
@@ -137,15 +178,22 @@ else:
             if matches(pat, path):
                 result = has_owner
         return result
-    want = {".claude/": ".claude/settings.json"}
+    # One path per kind of file, so owning only settings.json is not "covers .claude/".
+    want = {".claude/": [".claude/settings.json", ".claude/rules/x.md", ".claude/skills/x/SKILL.md", ".claude/agents/x.md", ".claude/hooks/x.sh"]}
     for doc in ("AGENTS.md", "CLAUDE.md"):
-        if os.path.isfile(doc):
-            want[doc] = doc
-    gaps = [k for k, v in want.items() if not owned(v)]
+        if repo_read(doc) is not None:
+            want[doc] = [doc]
+    gaps = [k for k, v in want.items() if not all(owned(p) for p in v)]
     if gaps:
-        add("codeowners", "fail", "%s does not cover: %s" % (owners, ", ".join(gaps)))
+        add("codeowners", "fail", "%s does not fully cover: %s%s" % (owners, ", ".join(gaps), where))
     else:
-        add("codeowners", "pass", "%s covers %s" % (owners, ", ".join(want)))
+        # Ownership alone only requests a review; say whether the branch requires it.
+        needed = bool((cl.get("required_pull_request_reviews") or {}).get("require_code_owner_reviews")) or any(
+            isinstance(r, dict) and r.get("type") == "pull_request" and (r.get("parameters") or {}).get("require_code_owner_review")
+            for r in rules or [])
+        note = "an owner's review is required" if needed else (
+            "but no rule requires an owner's review" if rules is not None and classic_known and not reason else "whether an owner's review is required could not be read")
+        add("codeowners", "pass", "%s covers %s; %s%s" % (owners, ", ".join(want), note, where))
 
 if as_json:
     print(json.dumps({"branch": branch or None, "items": items}))

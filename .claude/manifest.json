@@ -113,6 +113,12 @@
       "action": "sync",
       "description": "Read-only merge gate report for repo-health: CI on pull requests, required status check and pull request, CODEOWNERS coverage (pass/fail/unknown)"
     },
+    "tests/hooks/test-pr-review-mine.sh": {
+      "source": "tests/hooks/test-pr-review-mine.sh",
+      "target": "tests/hooks/test-pr-review-mine.sh",
+      "action": "sync",
+      "description": "Runs pr-review-mine.sh against a stub gh: the two-PR threshold and the Enforce in guess"
+    },
     "tests/hooks/test-merge-gate-check.sh": {
       "source": "tests/hooks/test-merge-gate-check.sh",
       "target": "tests/hooks/test-merge-gate-check.sh",

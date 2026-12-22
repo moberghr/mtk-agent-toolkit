@@ -6,6 +6,7 @@ set -euo pipefail
 #   - no gh, a 403, and a 404 "Not Found" → unknown, never fail
 #   - 404 "Branch not protected" (admin) is a real no
 #   - CODEOWNERS: last match wins, a line without owners removes ownership
+#   - workflows and CODEOWNERS come from origin/<default>, not the working tree
 #   - only GET requests go through gh
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -27,7 +28,7 @@ case "$1 $2" in
   "repo view") echo main; exit 0 ;;
 esac
 case "$2" in
-  */rules/branches/main) f=rules ;;
+  */rules/branches/main\?per_page=100) f=rules ;;
   */branches/main/protection) f=classic ;;
   *) exit 9 ;;
 esac
@@ -65,6 +66,12 @@ expect "403 is unknown" status-check=unknown pull-request=unknown
 # --- local files -----------------------------------------------------------------
 printf 'on:\n  push: {}\n  # pull_request:\n' > .github/workflows/ci.yml
 expect "a commented trigger does not count" ci-workflow=fail
+printf "on: push\njobs:\n  a:\n    if: github.event_name != 'pull_request'\n" > .github/workflows/ci.yml
+expect "an if: that names the event is no trigger" ci-workflow=fail
+printf 'on:\n- push\n- pull_request\njobs: {}\n' > .github/workflows/ci.yml
+expect "a block list of triggers" ci-workflow=pass
+printf 'on:\n  push:\n\n  pull_request:\n    branches: [main]\njobs: {}\n' > .github/workflows/ci.yml
+expect "a block map of triggers" ci-workflow=pass
 printf 'on: [push, pull_request]\n' > .github/workflows/ci.yml
 touch AGENTS.md CLAUDE.md
 printf '* @team\n' > .github/CODEOWNERS
@@ -75,6 +82,26 @@ printf '/.claude/ @team\n*.md @docs\n' > .github/CODEOWNERS
 expect "directory and extension patterns" codeowners=pass
 printf '/.claude/ @team\n/AGENTS.md @docs\n' > .github/CODEOWNERS
 expect "an uncovered constitution file fails" codeowners=fail
+
+for p in '*.json @data' '/.claude/settings.json @t'; do
+  printf '%s\n/AGENTS.md @t\n/CLAUDE.md @t\n' "$p" > .github/CODEOWNERS
+  expect "owning only settings.json does not cover .claude/ ($p)" codeowners=fail
+done
+printf '* @team\n' > .github/CODEOWNERS
+set_api rules '[]'; set_api classic '{"required_pull_request_reviews":{"require_code_owner_reviews":true}}'
+case "$(bash "$CHECK")" in *"an owner's review is required"*) ok "owner review requirement is reported" ;; *) fail "owner review requirement not reported" ;; esac
+set_api classic '{"required_pull_request_reviews":{}}'
+case "$(bash "$CHECK")" in *"no rule requires an owner's review"*) ok "ownership without a requirement says so" ;; *) fail "missing owner review not reported" ;; esac
+
+# --- the default branch, not the working tree ----------------------------------------
+git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base
+git update-ref refs/remotes/origin/main HEAD
+expect "uncommitted workflow and CODEOWNERS do not count" ci-workflow=fail codeowners=fail
+git add -A; git -c user.name=t -c user.email=t@example.com commit -q -m gate
+expect "nor do they on a feature branch" ci-workflow=fail codeowners=fail
+git update-ref refs/remotes/origin/main HEAD
+rm -r .github
+expect "files on the default branch count" ci-workflow=pass codeowners=pass
 
 ! grep -qE '(-X|--method|-f |-F |--field|--input|POST|PUT|PATCH|DELETE)' "$GH_LOG" || fail "gh was used to write: $(cat "$GH_LOG")"
 ok "gh is only read from"
