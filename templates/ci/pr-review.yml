@@ -113,8 +113,17 @@ jobs:
           # The review rubric travels with the toolkit checkout — no plugin
           # install needed. Feed it to Claude Code verbatim along with the PR
           # diff range. A failure here fails the job (no silent masking).
+          #
+          # The job holds ANTHROPIC_API_KEY while it reads PR content, so the PR must
+          # not widen its own review: --setting-sources user ignores the checkout's
+          # .claude/settings.json (allow rules and hooks) and .mcp.json, --tools removes
+          # every other built-in tool, and dontAsk denies any call not listed below.
           RUBRIC="$(cat _mtk/.claude/skills/pre-commit-review/SKILL.md)"
           PROMPT="You are running a pre-commit security and correctness review on a GitHub pull request in the current directory. Review ONLY the changes introduced by this branch: run \`git diff ${BASE_SHA}...HEAD\` to see them. Apply the following MTK pre-commit-review rubric verbatim; do not invent additional rules and do not modify any files.
+
+          MTK_ROOT=_mtk. Read MTK's own references and skills under _mtk/ (for example _mtk/.claude/references/review-finding-schema.md). Read AGENTS.md, CLAUDE.md, .claude/rules/ and the repository's own review list from the current directory; they are not loaded for you. Do not review files under _mtk/.
+
+          This is CI. Skip rubric step 4 (linters; the Deterministic Lint job ran them), step 4.7 (collateral-guard) and the monorepo-ripple check (both read the staged index, which is empty here). The only shell commands available are git diff, git log and git show. List any other rubric step that needs another command under a 'Not checked in CI' heading instead of leaving it out silently.
 
           --- BEGIN RUBRIC ---
           ${RUBRIC}
@@ -122,7 +131,11 @@ jobs:
 
           Produce a concise Markdown report. The first line must be exactly 'VERDICT: PASS' or 'VERDICT: NEEDS_CHANGES'. Follow with a bulleted findings list (file:line, severity, issue, fix). If there are no findings, say so."
           claude -p "$PROMPT" \
-            --allowedTools "Read,Grep,Glob,Bash" \
+            --setting-sources user \
+            --strict-mcp-config \
+            --permission-mode dontAsk \
+            --tools "Read,Grep,Glob,Bash" \
+            --allowedTools "Read,Grep,Glob,Bash(git diff *),Bash(git log *),Bash(git show *)" \
             --output-format text \
             > review.md
           echo "--- AI review report ---"

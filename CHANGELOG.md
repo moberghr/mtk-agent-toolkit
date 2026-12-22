@@ -10,6 +10,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - **README: where MTK runs.** A table says what applies in a local session, a cloud session and a Project thread. The generated `AGENTS.md` now says what to do when the plugin is absent.
 - **Bootstrap seeds a project `verify` skill.** Claude Code runs a project skill of that name before each commit. `/mtk-setup` writes `.claude/skills/verify/SKILL.md` with the build it verified and the stack's test commands, which it says it did not run. It never overwrites an existing one, and writes none when the build failed. The completion gate names that skill, or `scripts/check.sh`, when the repo has one, and counts a run of `scripts/check.sh` as verification.
 - **The `instructions` audit classifies hard rules.** Every never/always/must line gets an owner (deny rule, hook, CI check or judgment) with the proposed rule. The audit now leaves old-model phrasing and contradictions to Claude Code's own `/doctor prompt-audit`.
+- **`repo-health` reports the merge gate.** `scripts/merge-gate-check.sh` says whether CI runs on pull requests, whether the default branch requires a status check and a pull request, and whether CODEOWNERS covers `.claude/` and the constitution. It only reads, and what it may not see is `unknown`, not a failure. It is a section of its own, not a tenth asset. Mined review comments now also say where each could be enforced: test, lint rule, deny rule or review line.
+- **Reviews follow the repo's `REVIEW.md`.** `compliance-reviewer` and `code-review-and-quality` read it from the default branch, so a change cannot rewrite the policy it is reviewed against. It cannot waive a critical security finding.
 
 ### Changed
 
@@ -18,6 +20,7 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - **Publish denies name real commands:** `npm`/`pnpm`/`yarn`/`bun publish`, `dotnet nuget push`, `twine upload`, `poetry publish`, `uv publish`, `cargo publish`, plus `<pm> run publish`, workspace and flag forms, and `changeset`/`lerna publish` through any runner. The old `Bash(*publish*)` also blocked `git log --grep=publish`.
 - **`/mtk-setup --refresh` offers to clean up old permission rules:** superseded `ask` rules, broad `allow` rules, and missing or over-wide publish denies. `mtk-doctor --fix` does not touch these.
 - **The generated `AGENTS.md` no longer has a Project Profile.** The framework, database and test stack are readable from the project files. An optional "What the code doesn't show" section takes its place, filled only from interview answers. A rule that a hook or deny rule enforces now also keeps one plain sentence in `AGENTS.md`, because auto mode and Project threads read the file and not the hook. Existing files are not changed.
+- **The CI review template is locked down.** Bash is limited to `git diff`, `git log` and `git show`, and the job ignores the pull request's own `.claude/settings.json`, hooks and `.mcp.json`, which could otherwise have widened its permissions while `ANTHROPIC_API_KEY` is in the environment. The prompt says where MTK's references are, and steps that cannot run are listed as not checked in CI. Repos that copied `pr-review.yml` need to copy it again.
 
 ## [9.14.0] - 2026-12-15
 
