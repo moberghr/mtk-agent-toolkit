@@ -4,6 +4,10 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Changed
+
+- **`setup-audit` no longer writes counts into generated docs.** `architecture-principles.md` and `conventions.md` state patterns in prose with an example path. File totals, "N of M" proportions, percentages and tables of counting commands are gone: they were wrong after the next commit, and every refresh rewrote the docs without changing a rule. The audit still counts while it runs, to find the dominant form and to test absolute claims, and `ambiguities.json` keeps its counts for the setup interview. Existing docs lose their counts the next time they are regenerated.
+
 ## [9.14.0] - 2026-12-15
 
 ### Added

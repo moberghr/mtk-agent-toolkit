@@ -23,7 +23,7 @@ Every prescriptive rule line in generated CLAUDE.md and architecture-principles.
 
 **Why three tags:** without them, AI cannot tell whether to refuse a `../../` import or match the existing pattern. A client run committed "Never write `../../`" as a rule despite the codebase doing it everywhere — the result is an AI that pretends to enforce a rule the team has implicitly abandoned.
 
-**Evidence requirement.** Every tagged line MUST cite at least one evidence anchor — a backticked path, path:line, glob with hit count, or symbol name. Untagged or unevidenced rules are quarantined into a `## Untagged (review)` section rather than left in the main body.
+**Evidence requirement.** Every tagged line MUST cite at least one evidence anchor — a backticked path, path:line, glob, or symbol name. Untagged or unevidenced rules are quarantined into a `## Untagged (review)` section rather than left in the main body.
 
 Distinct from principle-level S1.15 tags (`[EXTRACTED]/[INFERRED:N]/[AMBIGUOUS]`), which describe *what the codebase does*. Rule tags describe *what reviewers should do about it*.
 
@@ -38,6 +38,9 @@ Generators MUST NOT bake transient state into rules. Specifically:
 | Date other than audit date | `As of 2026-04-15, prefer X` | Reader can't tell if still current |
 | Author email / username | `Mirko prefers Result<T>` | Personal preference ≠ team rule |
 | Sprint / milestone label | `For Q2 2026, freeze X` | Rolls off; the rule lives longer |
+| Count or proportion of code | `634 of 634 handlers are sealed`, `Based on 3115 source files` | Wrong after the next commit; every refresh then rewrites the doc without changing a rule |
+
+**Counts: drop the number, keep the statement.** Write "Handlers are sealed classes", not "634 of 634 handler classes are sealed". Counting is still how the audit finds the dominant form and tests absolute claims; the results belong in the scan ledger and `ambiguities.json`. Numbers that are themselves the rule stay (a timeout, a decimal precision, a maximum length), and so does the `[INFERRED:N]` confidence score.
 
 Detection pattern (verify-claims lint pass):
 
@@ -48,7 +51,7 @@ dates:     \b(20[2-9][0-9])-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])\b   # excep
 emails:    [A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}
 ```
 
-Detected lines are dropped from the main body with a warning printed; engineer reviews and re-adds with a stable phrasing if needed.
+Lines matching these patterns are dropped from the main body with a warning printed; engineer reviews and re-adds with a stable phrasing if needed.
 
 ## 3. No partial lists
 

@@ -60,7 +60,7 @@ For each category, sample 2-3 representative files to understand the actual conv
 
 ## conventions.md Output Template (STEP 2.5)
 
-Generate `.claude/references/conventions.md`:
+Generate `.claude/references/conventions.md`. State each convention in prose with an example path; no counts or proportions (`audit-grounding.md` §2):
 
 ```markdown
 # Codebase Conventions — [Project Name]

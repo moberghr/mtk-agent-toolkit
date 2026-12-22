@@ -182,7 +182,7 @@ The five convention-extraction scan blocks (Naming, Folder Structure, DI Registr
 
 **Majority-verify conventions, never cherry-pick.** A convention is what the codebase does *predominantly*, not what one example happens to do. In the eval, a handler-naming convention was prescribed from a single example while the prescribed form was actually the 32% minority. For every convention claim ("handlers are named X", "money is `decimal`(18,4)"):
 - Count BOTH (all) competing forms with a concrete command run from the repo root, e.g. `grep -rEc` or `find … | sed … | sort | uniq -c`.
-- Report the DOMINANT form with its proportion (e.g. "`{Verb}{Entity}Handler` — 21/31 handlers, 68%"). If no form exceeds ~60%, call it `[AMBIGUOUS]`/split rather than prescribing one.
+- State the DOMINANT form in prose and, when exceptions exist, name one by path (e.g. "Handlers are named `{Verb}{Entity}Handler`; `Legacy/InvoiceProcessor.cs` predates this"). If no form exceeds ~60%, call it `[AMBIGUOUS]`/split rather than prescribing one. The counts decide the wording; they do not go in the document (`audit-grounding.md` §2).
 - Run counts from the repo root and against the correct directory — verify the path holds the files you think it does before counting (an eval money-precision count came from the wrong directory).
 
 ## STEP 2.6: Emit Detected Tools Manifest
@@ -199,11 +199,11 @@ Based on everything you found, create `.claude/references/architecture-principle
 - Document what IS, not what should be. This is a descriptive document.
 - Include actual code paths as examples (e.g., "See `src/handlers/user_handler.py`")
 - Flag inconsistencies — where the same thing is done differently in different places
-- If a pattern is only used in some places, note its adoption percentage
+- If a pattern is only used in some places, say where it applies and where it does not
 - Be specific about file locations so engineers can find examples
 - Don't skip sections — if you found nothing for a section, say "Not found in this codebase"
-- **Counter-example gate before absolute language.** Before writing any principle using `NEVER`, `ALWAYS`, `all`, `every`, or `must`, grep for counter-examples. A pattern seen *somewhere* is not a law. Real failures: "all API handlers validate with Yup" (only 1 of 9); "never use `DateTime.UtcNow`" (used in 2 files). If ANY counter-example exists, do not state it as absolute — soften to "most"/"prefer", report the dominant form with its proportion, and tag `[INFERRED:N]` or `[AMBIGUOUS]` (never `[EXTRACTED]`). Reserve absolute language + `[EXTRACTED]` for genuinely zero-counter-example facts.
-- **Reproducible numeric claims.** Every numeric claim (project counts, file censuses, "N of M" proportions) must carry the exact shell command that produced it, runnable from the repo root, so `verify-claims` can re-run it. Real failures: "18 projects" (actual 17, propagated to 4 lines); grep counts that don't reproduce. If you cannot produce a reproducible command, drop the number and state the fact qualitatively ("several projects") instead of guessing one.
+- **Counter-example gate before absolute language.** Before writing any principle using `NEVER`, `ALWAYS`, `all`, `every`, or `must`, grep for counter-examples. A pattern seen *somewhere* is not a law. Real failures: "all API handlers validate with Yup" (only 1 of 9); "never use `DateTime.UtcNow`" (used in 2 files). If ANY counter-example exists, do not state it as absolute — soften to "most"/"prefer", state the dominant form and name an exception, and tag `[INFERRED:N]` or `[AMBIGUOUS]` (never `[EXTRACTED]`). Reserve absolute language + `[EXTRACTED]` for genuinely zero-counter-example facts.
+- **No counts in the document.** Count while auditing to pick the dominant form and to test absolute claims, then write the conclusion in prose. File, project, handler or test totals, "N of M" proportions, percentages and tables of counting commands go stale on the next commit and tell a reader nothing they can act on. Numbers that ARE the rule stay (a timeout, a decimal precision, a maximum length). See `audit-grounding.md` §2.
 - **Capability requires a usage site, not just an import.** Do not assert a capability or integration exists from an import/using/package-reference alone. Real failures: "CDK provisions EC2/VPC" inferred from a dead `using Amazon.CDK.AWS.EC2;` (zero VPC/Subnet/SG in code); a dead `AWSSQSResource` (0 references) presented as active "SQS access". Require a USAGE SITE — instantiation, call, or DI registration — before claiming the capability. If only an import exists with no usage, omit it or explicitly mark it `dead/unused reference`.
 - **Security-claim grounding.** Never assert that a sanitization / validation / audit / secret-handling path exists unless a usage site is found (imported and called). Real failures: "use the existing dompurify/sanitize-html path" while dompurify is imported nowhere; "never log raw event XML" framed as an existing invariant while code logs raw XML + MQ creds. If the protection is ABSENT, state it as a GAP ("no input sanitization found on X — add it"), not as an existing convention to follow.
 - **Interview answers are authoritative.** When `.claude/setup-answers.json` exists, its contents are authoritative human input, not a scan hypothesis. Principles or rules sourced from it cite it as their evidence anchor (e.g. `Evidence: engineer interview — .claude/setup-answers.json (hard_nevers)`) and are never dropped or reworded by regeneration. If a fresh scan contradicts an interview answer, do not silently pick a side — emit a "Needs review" item describing the conflict instead.
@@ -216,7 +216,7 @@ Every principle (or sub-bullet) the audit emits must carry a **confidence tag** 
 - `[INFERRED:0.0–1.0]` — pattern inference with explicit confidence (`0.9` strong, `0.7–0.89` reasonable, `<0.7` weak). Drift detection flags rather than blocks.
 - `[AMBIGUOUS]` — sources disagree, or the pattern is split. Drift detection notes without verdict.
 
-**Every tagged line must cite evidence** — file:line, a path glob with a hit count, or a commit SHA. No tag without evidence.
+**Every tagged line must cite evidence** — file:line, a path glob, or a commit SHA. No tag without evidence.
 
 **Grade tags by evidence, not vibes (eval fix):** a directly-observable fact with a file:line citation is `[EXTRACTED]` — do not under-tag it `[INFERRED:0.5]` (e.g. EF Core at `Program.cs:61 UseSqlServer` is EXTRACTED). An **absence** claim ("no raw SQL", "no test project") is `[EXTRACTED]` only when you cite the zero-result command that proves it; otherwise tag it `[INFERRED]`.
 
@@ -231,7 +231,7 @@ Every `[AMBIGUOUS]` line the audit writes ALSO lands as an entry in `.claude/.mt
 The `ambiguities.json` schema is in `.claude/references/audit-output-templates.md` (loaded at STEP 3 start).
 
 - One entry per `[AMBIGUOUS]` line emitted this run: `claim` is the line's text, `evidence` its citation, `doc` the file it lives in, `anchor` the section heading (or file:line) it cites.
-- `competing_forms` counts come from the majority-verify counting this audit already performs (§ Confidence Tagging above) — never invented.
+- `competing_forms` counts come from the majority-verify counting this audit already performs (§ Confidence Tagging above) — never invented. They stay in this cache file, not in the document.
 - No `[AMBIGUOUS]` lines this run → file absent, or `"ambiguities": []`, both read by consumers as "nothing ambiguous."
 - Consumed by `setup-bootstrap` STEP 2.5's adaptive interview.
 
