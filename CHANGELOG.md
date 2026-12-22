@@ -4,6 +4,18 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+
+- **`mtk-doctor` checks permission rules and auto mode.** The `security` section WARNs on a broad `permissions.allow` rule (`Bash(npm:*)`, `Bash(python *)`, `Bash(*)`), on an allow rule that matches a command that cannot be taken back (`Bash(git push*)`), and on an `autoMode` list in `~/.claude/settings.json` without `"$defaults"`, which replaces Claude Code's built-in rules. `--fix` changes none of them, and a rule that may hold a token is not printed.
+- **README: where MTK runs.** A table says what applies in a local session, a cloud session and a Project thread. The generated `AGENTS.md` now says what to do when the plugin is absent.
+
+### Changed
+
+- **Bootstrap allows exact commands for Python and TypeScript,** as it already did for .NET, instead of `Bash(python:*)`, `Bash(npm:*)`, `Bash(npx:*)` and similar. TypeScript gets the commands of the detected package manager only. In default permission mode this means more prompts for commands not on the list.
+- **The settings baseline denies the hard reset, the common forced-clean forms, `git stash drop` and `git stash clear`** (the first two were `ask`; other forced-clean flag orders still ask), and asks before `git checkout -- <path>`, `git checkout .` and `git restore`. Force push stays `ask`. Existing repos get the new rules through `mtk-doctor --fix` or `/mtk-setup --refresh`.
+- **Publish denies name real commands:** `npm`/`pnpm`/`yarn`/`bun publish`, `dotnet nuget push`, `twine upload`, `poetry publish`, `uv publish`, `cargo publish`, plus workspace, changeset and lerna forms. The old `Bash(*publish*)` also blocked `git log --grep=publish`.
+- **`/mtk-setup --refresh` offers to clean up old permission rules:** superseded `ask` rules, broad `allow` rules, and missing or over-wide publish denies. `mtk-doctor --fix` does not touch these.
+
 ## [9.14.0] - 2026-12-15
 
 ### Added

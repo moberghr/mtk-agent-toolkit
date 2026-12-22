@@ -57,7 +57,7 @@ JSON
 echo '{"permissions":{"defaultMode":"acceptEdits"},"enableAllProjectMcpServers":false}' > "$PROJ/.claude/settings.json"
 sec="$(sec_section "$(run_doctor)")"
 has "$sec" "user settings and MCP config: no findings" || fail "clean config must PASS. Got: $sec"
-has "$sec" "permission-bypass keys, MCP auto-approval, npx/bunx/uvx/pipx launchers, literal secrets in env/headers, plain-http URLs" || fail "PASS must name what was checked. Got: $sec"
+has "$sec" "bypass keys, allow rules, autoMode, MCP auto-approval, package launchers, literal secrets, plain-http URLs" || fail "PASS must name what was checked. Got: $sec"
 [ "$(warns "$sec")" = "0" ] || fail "near-miss negatives must not WARN. Got: $sec"
 ok "clean config (pinned, local path, git url, \${VAR}, localhost) is one PASS and no WARN"
 
@@ -73,6 +73,57 @@ has "$sec" "skipDangerousModePermissionPrompt is true" || fail "skip prompt. Got
 has "$sec" "enableAllProjectMcpServers is true" || fail "enableAll. Got: $sec"
 [ "$(warns "$sec")" = "4" ] || fail "expected 4 WARN. Got: $sec"
 ok "settings rules WARN, one per file and key"
+
+# --- allow rules and autoMode ----------------------------------------------------
+reset
+cat > "$PROJ/.claude/settings.json" <<JSON
+{"permissions":{"allow":["Bash(npm:*)","Bash(python *)","Bash(npm run *)","Bash(git push*)","Bash(git push https://ghp_$SECRET@h/x *)","Read","Bash(npm test:*)"]}}
+JSON
+echo '{"permissions":{"allow":["Bash(*)","Bash(git:*)"]},"autoMode":{"allow":["x"],"soft_deny":["$defaults","y"]}}' > "$HOME_DIR/.claude/settings.json"
+out_h="$(run_doctor)"; sec="$(sec_section "$out_h")"
+has "$sec" ".claude/settings.json: 3 broad allow rule(s)" || fail "broad allow rules. Got: $sec"
+has "$sec" "Bash(npm:*), Bash(python *), Bash(npm run *)" || fail "broad rules must be named. Got: $sec"
+has "$sec" ".claude/settings.json: 1 allow rule(s) match a command that cannot be taken back" || fail "irreversible allow rule. Got: $sec"
+has "$sec" "~/.claude/settings.json: 1 broad allow rule(s)" || fail "user Bash(*). Got: $sec"
+has "$sec" "~/.claude/settings.json: 1 allow rule(s) match a command" || fail "Bash(git:*) covers a push. Got: $sec"
+has "$sec" 'autoMode.allow has no "$defaults"' || fail "autoMode without defaults. Got: $sec"
+! has "$sec" "autoMode.soft_deny" || fail "a list with \$defaults must not WARN. Got: $sec"
+[ "$(warns "$sec")" = "5" ] || fail "expected 5 WARN. Got: $sec"
+! has "$out_h" "$SECRET" || fail "a token inside an allow rule leaked"
+ok "broad and irreversible allow rules and autoMode without \$defaults WARN"
+
+# Interpreter flags, wrappers and leading wildcards are broad too; a malformed list is not clean.
+reset
+echo '{"permissions":{"allow":["Bash(python -c:*)","Bash(node -e *)","Bash(npx -y:*)","Bash(sudo:*)","Bash(* --version)","PowerShell(*)"]}}' > "$PROJ/.claude/settings.json"
+echo '{"permissions":{"allow":"Bash(*)"},"autoMode":[]}' > "$HOME_DIR/.claude/settings.json"
+sec="$(sec_section "$(run_doctor)")"
+has "$sec" "6 broad allow rule(s)" || fail "flags, wrappers and leading wildcards. Got: $sec"
+has "$sec" "unexpected shape for permissions.allow" || fail "non-list allow. Got: $sec"
+has "$sec" "unexpected shape for autoMode" || fail "non-object autoMode. Got: $sec"
+ok "interpreter flags, wrappers, leading wildcards and malformed shapes WARN"
+
+# deny and ask outrank allow in the same file: a covered command is not reported.
+reset
+echo '{"permissions":{"allow":["Bash(git stash:*)","Bash(git reset:*)"],"deny":["Bash(git stash drop*)","Bash(git stash clear*)"],"ask":["Bash(git reset --hard*)"]}}' > "$PROJ/.claude/settings.json"
+sec="$(sec_section "$(run_doctor)")"
+[ "$(warns "$sec")" = "0" ] || fail "commands already denied or asked must not WARN. Got: $sec"
+ok "an allow rule whose risky commands are denied or asked stays silent"
+
+# Near misses: every rule a stack skill writes, read-only git, and a project-level
+# autoMode (Claude Code ignores it there).
+reset
+python3 - "$REPO_ROOT" "$PROJ/.claude/settings.json" <<'PY'
+import glob, json, re, sys
+rules = ["Bash(git status:*)", "Bash(git log *)", "Bash(git diff*)", "Bash(git stash list)", "Bash(gh pr view *)", "Bash(python -m pytest:*)"]
+for f in sorted(glob.glob(sys.argv[1] + "/.claude/skills/tech-stack-*/SKILL.md")):
+    block = re.search(r"^### allow.*?\n(.*?)^### ", open(f, encoding="utf-8").read(), re.S | re.M).group(1)
+    rules += re.findall(r"^- `([^`]+)`", block, re.M)
+assert len(rules) > 30, rules
+json.dump({"permissions": {"allow": rules}, "autoMode": {"allow": ["x"]}}, open(sys.argv[2], "w"))
+PY
+sec="$(sec_section "$(run_doctor)")"
+[ "$(warns "$sec")" = "0" ] || fail "exact stack commands must not WARN. Got: $sec"
+ok "every stack allow rule and read-only git stay silent"
 
 # --- MCP rules ----------------------------------------------------------------
 reset

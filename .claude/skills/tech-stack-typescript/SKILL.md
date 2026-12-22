@@ -128,19 +128,59 @@ The data-layer and framework rules live in this skill (`## ORM & Data Layer Guid
 `setup-bootstrap` merges these, after `.claude/references/settings-baseline.md`, into the project's `permissions.allow` / `permissions.deny` (never an `allowedTools` key).
 
 ### allow (merge: union)
-- `Bash(bun:*)`
-- `Bash(pnpm:*)`
-- `Bash(yarn:*)`
-- `Bash(npm:*)`
-- `Bash(npx:*)`
-- `Bash(node:*)`
+Exact commands only. Never add an interpreter or package-manager wildcard (`npm:*`, `npx:*`, `node:*`): it approves arbitrary code in default mode, and auto mode drops such rules. Every entry is also listed in `hooks/lib/narrow-permissions.txt` (`tests/hooks/test-stack-settings-additions.sh` pins that). `<pm> install` (lifecycle scripts) and `<pm> run tauri build|dev` stay out.
+
+Merge a conditional bullet only when its condition holds; the package manager comes from `.claude/tech-stack-pm`.
+
+- `Bash(npm test:*)` — only if the package manager is npm
+- `Bash(npm run test:*)` — only if the package manager is npm
+- `Bash(npm run build:*)` — only if the package manager is npm
+- `Bash(npm run lint:*)` — only if the package manager is npm
+- `Bash(npm run typecheck:*)` — only if the package manager is npm
+- `Bash(pnpm test:*)` — only if the package manager is pnpm
+- `Bash(pnpm run test:*)` — only if the package manager is pnpm
+- `Bash(pnpm run build:*)` — only if the package manager is pnpm
+- `Bash(pnpm run lint:*)` — only if the package manager is pnpm
+- `Bash(pnpm run typecheck:*)` — only if the package manager is pnpm
+- `Bash(yarn test:*)` — only if the package manager is yarn
+- `Bash(yarn run test:*)` — only if the package manager is yarn
+- `Bash(yarn run build:*)` — only if the package manager is yarn
+- `Bash(yarn run lint:*)` — only if the package manager is yarn
+- `Bash(yarn run typecheck:*)` — only if the package manager is yarn
+- `Bash(bun test:*)` — only if the package manager is bun
+- `Bash(bun run test:*)` — only if the package manager is bun
+- `Bash(bun run build:*)` — only if the package manager is bun
+- `Bash(bun run lint:*)` — only if the package manager is bun
+- `Bash(bun run typecheck:*)` — only if the package manager is bun
+- `Bash(npx tsc --noEmit:*)`
 - `Bash(tsc:*)`
-- `Bash(cargo:*)` — only if `src-tauri/` exists
+- `Bash(npx eslint:*)`
+- `Bash(npx biome check:*)`
+- `Bash(npx biome format:*)`
+- `Bash(npx prettier:*)`
+- `Bash(oxlint:*)`
+- `Bash(cargo check:*)` — only if `src-tauri/` exists
+- `Bash(cargo test:*)` — only if `src-tauri/` exists
+- `Bash(cargo fmt:*)` — only if `src-tauri/` exists
+- `Bash(cargo clippy:*)` — only if `src-tauri/` exists
+- `Bash(cargo build:*)` — only if `src-tauri/` exists
 
 ### deny (merge: union)
 - `Read(**/.env.production)`
 - `Read(**/.env.local)`
-- `Bash(*publish*)` — npm publish requires explicit approval
+- `Bash(npm publish*)` — a published version cannot be taken back. Never `Bash(*publish*)`: it also blocks `git log --grep=publish`
+- `Bash(pnpm publish*)`
+- `Bash(yarn publish*)`
+- `Bash(bun publish*)`
+- `Bash(npm * publish*)` — workspace and filter forms (`pnpm -r publish`, `yarn workspace a npm publish`)
+- `Bash(pnpm * publish*)`
+- `Bash(yarn * publish*)`
+- `Bash(bun * publish*)`
+- `Bash(npx changeset publish*)` — release tools
+- `Bash(npx lerna publish*)`
+- `Bash(changeset publish*)`
+- `Bash(lerna publish*)`
+- `Bash(cargo publish*)`
 
 ### hooks (do NOT add)
 

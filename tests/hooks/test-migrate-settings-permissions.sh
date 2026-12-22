@@ -156,17 +156,18 @@ else
   failc "symlink replaced or target not migrated"
 fi
 
-# 9) strict matching: fullmatch, single spaces only, no npx prefix
+# 9) strict matching: fullmatch, single spaces only, no bare npx prefix (only the
+#    exact `npx tsc --noEmit` form is narrow)
 python3 - "$TMP/strict.json" <<'PY'
 import json, sys
 entries = ["Bash(pytest:*)\n", "Bash(pytest\t-q)", "Bash(ruff  check .)", "Bash( pytest)",
-           "Bash(npx tsc --noEmit)", "Bash(pytest -q)"]
+           "Bash(npx tsc)", "Bash(npx tsc --noEmit)", "Bash(pytest -q)"]
 json.dump({"permissions": {"allowedTools": entries}}, open(sys.argv[1], "w"))
 PY
 bash "$TARGET_SH" "$TMP/strict.json" >/dev/null
 got="$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["permissions"]; print(json.dumps([p.get("allow"), p.get("allowedTools")]))' "$TMP/strict.json")"
-[ "$got" = '[["Bash(pytest -q)"], ["Bash(pytest:*)\n", "Bash(pytest\t-q)", "Bash(ruff  check .)", "Bash( pytest)", "Bash(npx tsc --noEmit)"]]' ] \
-  && pass "only an exact single-spaced entry activates; trailing newline, tab, double space, npx stay inert" \
+[ "$got" = '[["Bash(npx tsc --noEmit)", "Bash(pytest -q)"], ["Bash(pytest:*)\n", "Bash(pytest\t-q)", "Bash(ruff  check .)", "Bash( pytest)", "Bash(npx tsc)"]]' ] \
+  && pass "only an exact single-spaced entry activates; trailing newline, tab, double space, bare npx stay inert" \
   || failc "strict matching produced $got"
 
 # 10) one list: both migrate-settings-permissions.sh and merge-settings.sh read

@@ -95,6 +95,12 @@
       "action": "sync",
       "description": "Team lessons lifecycle skill with capture, mine, refresh and promote modes over tasks/lessons.md and the learnings store; user-invocable as /lessons"
     },
+    "tests/hooks/test-stack-settings-additions.sh": {
+      "source": "tests/hooks/test-stack-settings-additions.sh",
+      "target": "tests/hooks/test-stack-settings-additions.sh",
+      "action": "sync",
+      "description": "Pins each tech-stack Settings Additions block: allow entries are exact commands on narrow-permissions.txt, publish denies name real publish commands"
+    },
     "tests/hooks/test-settings-baseline.sh": {
       "source": "tests/hooks/test-settings-baseline.sh",
       "target": "tests/hooks/test-settings-baseline.sh",
