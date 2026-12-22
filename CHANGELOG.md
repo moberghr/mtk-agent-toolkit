@@ -8,6 +8,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 - **`mtk-doctor` checks permission rules and auto mode.** The `security` section WARNs on a broad `permissions.allow` rule (`Bash(npm:*)`, `Bash(python *)`, `Bash(*)`), on an allow rule that matches a command that cannot be taken back (`Bash(git push*)`), and on an `autoMode` list in `~/.claude/settings.json` without `"$defaults"`, which replaces Claude Code's built-in rules. `--fix` changes none of them, and a rule that may hold a token is not printed.
 - **README: where MTK runs.** A table says what applies in a local session, a cloud session and a Project thread. The generated `AGENTS.md` now says what to do when the plugin is absent.
+- **Bootstrap seeds a project `verify` skill.** Claude Code runs a project skill of that name before each commit. `/mtk-setup` writes `.claude/skills/verify/SKILL.md` with the build it verified and the stack's test commands, which it says it did not run. It never overwrites an existing one, and writes none when the build failed. The completion gate names that skill, or `scripts/check.sh`, when the repo has one.
+- **The `instructions` audit classifies hard rules.** Every never/always/must line gets an owner (deny rule, hook, CI check or judgment) with the proposed rule. The audit now leaves old-model phrasing and dead references to Claude Code's own `/doctor prompt-audit`.
 
 ### Changed
 
@@ -15,6 +17,7 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - **The settings baseline denies the hard reset, the common forced-clean forms, `git stash drop` and `git stash clear`** (the first two were `ask`; other forced-clean flag orders still ask), and asks before `git checkout -- <path>`, `git checkout .` and `git restore`. Force push stays `ask`. Existing repos get the new rules through `mtk-doctor --fix` or `/mtk-setup --refresh`.
 - **Publish denies name real commands:** `npm`/`pnpm`/`yarn`/`bun publish`, `dotnet nuget push`, `twine upload`, `poetry publish`, `uv publish`, `cargo publish`, plus `<pm> run publish`, workspace and flag forms, and `changeset`/`lerna publish` through any runner. The old `Bash(*publish*)` also blocked `git log --grep=publish`.
 - **`/mtk-setup --refresh` offers to clean up old permission rules:** superseded `ask` rules, broad `allow` rules, and missing or over-wide publish denies. `mtk-doctor --fix` does not touch these.
+- **The generated `AGENTS.md` no longer has a Project Profile.** The framework, database and test stack are readable from the project files. An optional "What the code doesn't show" section takes its place, filled only from interview answers. A rule that a hook or deny rule enforces now also keeps one plain sentence in `AGENTS.md`, because auto mode and Project threads read the file and not the hook. Existing files are not changed.
 
 ## [9.14.0] - 2026-12-15
 

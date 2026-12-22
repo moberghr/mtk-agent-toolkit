@@ -182,7 +182,7 @@ Derive the globs from the directories the rule's own sections cite. A rule with 
 - Flag conflicts: "⚠️ Guideline says X, but codebase does Y. Standardize on: [recommendation]".
 - Point at `.claude/references/` files instead of copying them.
 - **Live references over restated facts.** Versions, dependency lists and package-manager choice are pointed at (`see \`package.json\``), not restated; build/test command lines stay inline. `@`-import only files of ≤~50 lines — never a manifest or lockfile.
-- **Cache-stable ordering:** invariants (Critical Rules, Standards Reference, Tech Stack commands) first; volatile state (project profile, monorepo layout) last, so the prompt prefix stays cacheable.
+- **Cache-stable ordering:** invariants (Critical Rules, Standards Reference, Tech Stack commands) first; volatile state (what the code doesn't show, monorepo layout) last, so the prompt prefix stays cacheable.
 
 ## STEP 3.5a: Verify Generated References
 
@@ -201,6 +201,8 @@ It checks backtick-spanned path claims, `.csproj` existence, framework versions 
 ### Command verification
 
 Unless `--no-verify-commands`, verify the exact build/test/format commands before writing the Tech Stack section. Command assembly, the `verify-commands.sh` call and outcome handling — including the branch for a missing verifier or non-JSON output — live in `.claude/references/command-verification.md`. Read it now and follow it. Report `N verified, N unverified, N skipped` (or the skip reason) in STEP 5.
+
+**Project verify skill.** Prepare `.claude/skills/verify/SKILL.md` per `.claude/references/verify-skill-template.md`: Claude Code runs a project skill of that name before each commit. It is written with the other generated files, after the STEP 3.5b preview gate (which lists it) and the STEP 3.5c scan. Never overwrite an existing one, never write a list-only test command into it, and report `seeded`, `preserved (existing)` or the skip reason in STEP 5.
 
 ## STEP 3.5b: Preview Gate (if `--preview`)
 

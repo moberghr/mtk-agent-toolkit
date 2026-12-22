@@ -221,7 +221,8 @@ check_claude_md() {
   fi
   local parsed status reason const_file
   # The dependency rescan must read the file that actually documents the stack.
-  # In an inverted repo the Tech Stack / Project Profile sections live in
+  # In an inverted repo the Tech Stack section (and, in repos set up before
+  # 9.15, a Project Profile) lives in
   # AGENTS.md and CLAUDE.md is a bare shim, so scanning CLAUDE.md alone finds no
   # dependency names at all and row 3 reports a vacuous "fresh".
   const_file="$(constitution_file)"

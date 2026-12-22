@@ -9,6 +9,8 @@ set -euo pipefail
 #      changes anything (a PostToolUse baseline already contains the change)
 #   9. one unreadable file must not blind the fingerprint to later paths
 #  10. stdin is bounded even without timeout/gtimeout (stock macOS)
+#  12. the gap names the repo's own verify skill, else scripts/check.sh, else the
+#      tech-stack skill
 #  11. outside git (seq fallback) a Bash command that writes files after the
 #      last verification re-arms the gap
 
@@ -139,5 +141,17 @@ seq_bash s11 "pytest --collect-only" "5 tests collected"
 out="$(seq_stop s11 'All done. Tests: 5 passed, exit code 0.')"
 case "$out" in *'re-armed'*) : ;; *) fail "11: pytest --collect-only must not count as fresh verification. Got: $out" ;; esac
 printf '  PASS  11: Bash writes bump the edit seq; --collect-only is not verification\n'
+
+# --- 12. the gap message points at the repo's own verification ----------------
+printf 'edit12\n' >> a.txt
+out="$(stop s12 "$CLAIM")"
+case "$out" in *'tech-stack skill'*) : ;; *) fail "12: default hint must name the stack skill. Got: $out" ;; esac
+mkdir -p scripts .claude/skills/verify; printf 'exit 0\n' > scripts/check.sh
+out="$(stop s12 "$CLAIM")"
+case "$out" in *'bash scripts/check.sh'*) : ;; *) fail "12: hint must name scripts/check.sh. Got: $out" ;; esac
+printf 'x\n' > .claude/skills/verify/SKILL.md
+out="$(stop s12 "$CLAIM")"
+case "$out" in *'verify skill (.claude/skills/verify/SKILL.md)'*) : ;; *) fail "12: hint must name the verify skill first. Got: $out" ;; esac
+printf '  PASS  12: gap names the verify skill, then check.sh, then the stack skill\n'
 
 printf '\nAll verify-completion fail-closed checks passed.\n'
