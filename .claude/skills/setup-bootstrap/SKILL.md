@@ -31,7 +31,7 @@ Compliance with constitution rules degrades as the instruction count grows, and 
 
 1. **Root AGENTS.md: target 60–80 lines, hard cap 120.** Detail goes to `.claude/rules/` or a hook. The `CLAUDE.md` shim is ~20 lines with no rule text.
 2. **Trigger-action rules with the reason attached** (`When X, do Y — because Z`). Write prohibitions only for constraints the codebase actually enforces (the counter-example gate in STEP 3 decides). No `IMPORTANT:` / `YOU MUST` markers: they cause over-triggering.
-3. **Mechanize what you can.** A rule a hook or the `settings.json` deny list enforces is not repeated in AGENTS.md.
+3. **Mechanize what you can.** Put a rule in a hook, a `settings.json` deny rule or a CI check when one can enforce it, and keep one plain sentence with its reason in AGENTS.md: auto mode and Project threads read that file, not the hook.
 4. **No aspirational rules, no list-of-everything.** Every rule comes from an observed pattern or failure in this codebase; omit what the model can read from the code.
 
 ## File Preservation Policy (non-destructive contract — read before writing anything)
@@ -218,7 +218,7 @@ Before **any** write of a generated file, stage it and scan it, in every mode:
 TMP=$(mktemp)
 # write content to $TMP, then:
 bash scripts/secret-scan.sh "$TMP" || { echo "secret-scan blocked write of <filename>"; rm -f "$TMP"; exit 1; }
-mv "$TMP" "<target-path>"
+mkdir -p "$(dirname "<target-path>")" && mv "$TMP" "<target-path>"
 ```
 
 On a non-zero exit: print the offending `<file>:<line>: <pattern>` lines, abort the whole bootstrap, and point the engineer at the audit output or guidelines for the leak. `MTK_SECRET_SCAN_SKIP=1` bypasses the scan for a confirmed false positive only; log the bypass prominently in STEP 5.

@@ -36,7 +36,7 @@ Two modes over the project constitution, both append-only and approval-gated: **
 
 ### Audit mode
 
-0. **On Claude Code, `/doctor prompt-audit` goes first** (v2.1.283 and later). It covers `AGENTS.md`, `CLAUDE.md`, rules, project skills and subagents for phrasing written for older models, dead references and contradictions. It is a command the engineer types: ask them to run it, then carry on without waiting. Do not repeat those checks here. On another harness or an older version, say it was not run.
+0. **On Claude Code, `/doctor prompt-audit` goes first** (v2.1.283 and later). It covers `AGENTS.md`, `CLAUDE.md`, rules, project skills and subagents for phrasing written for older models, dead references and contradictions. It is a command the engineer types: ask them to run it, then carry on without waiting. Leave the old-model phrasing and contradiction checks to it; the scripts in step 1 still run. On another harness or an older version, say it was not run.
 1. **Mechanical currency checks — run, do not eyeball.**
    ```bash
    CONST="$(bash scripts/resolve-constitution.sh)"
@@ -46,7 +46,7 @@ Two modes over the project constitution, both append-only and approval-gated: **
    Extract the constitution's build/test/lint/format commands as `name<TAB>command` lines and run them through `bash scripts/verify-commands.sh --timeout 120`. Never pass deploy, migrate, publish, push or anything that writes outside the tree — list those as unverified instead. Also run `bash scripts/resolve-tech-stack.sh "$PWD"`: a constitution naming a different stack, or only the root's stack in a polyglot repo with per-subtree pins, is a currency finding.
 2. **Shim integrity.** When `CLAUDE.md` is a shim, confirm `@AGENTS.md` is present and bare (inside a code fence or backticks it is inert). A shim has no `## Critical Rules` by design — not rot. Nested package files get a full pass only when they carry package-local content.
 3. **Judge what scripts cannot:** architecture clarity, captured gotchas, conciseness, and vague rules ("write good tests") that need a concrete replacement. A line that is true but belongs elsewhere gets **Move → <named owner>** (README, a rule file, a skill, the spec); the test: would a newcomer act differently because of this line here? No numeric grade — name the line and the reason.
-4. **Classify the hard rules.** List every line in the constitution and `.claude/rules/*.md` that says never, always or must (`grep -nwiE 'never|always|must' "$CONST" .claude/rules/*.md`), and give each one an owner:
+4. **Classify the hard rules.** List every line in the constitution and `.claude/rules/*.md` that says never, always or must (`grep -nwiE 'never|always|must' "$(bash scripts/resolve-constitution.sh)" .claude/rules/*.md`), and give each one an owner:
 
    | Owner | When | Propose |
    |---|---|---|

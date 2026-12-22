@@ -14,7 +14,7 @@ Claude Code (v2.1.286 and later) runs a **project** skill named `verify` before 
 - `.claude/skills/verify/SKILL.md` exists → leave it untouched and report `preserved (existing)`. It belongs to the engineer from the first write on; refresh never regenerates it.
 - Command verification did not run (`--no-verify-commands`, or the verifier was unavailable) → write nothing; report the reason.
 - **build** came back `failed` → write nothing; a broken command before every commit is worse than none. Report it.
-- Otherwise write it. Leave out any command that came back `failed`.
+- Otherwise write it. Leave out any command that came back `failed`, and any step the stack has no command for (Python often has no build), then renumber.
 
 ## Which test command
 

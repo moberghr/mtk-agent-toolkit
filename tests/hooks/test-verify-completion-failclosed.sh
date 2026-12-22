@@ -152,6 +152,10 @@ case "$out" in *'bash scripts/check.sh'*) : ;; *) fail "12: hint must name scrip
 printf 'x\n' > .claude/skills/verify/SKILL.md
 out="$(stop s12 "$CLAIM")"
 case "$out" in *'verify skill (.claude/skills/verify/SKILL.md)'*) : ;; *) fail "12: hint must name the verify skill first. Got: $out" ;; esac
-printf '  PASS  12: gap names the verify skill, then check.sh, then the stack skill\n'
+# Running exactly what the hint names must clear the gap.
+post_bash s12 'bash scripts/check.sh'
+out="$(stop s12 "$CLAIM bash scripts/check.sh: exit code 0, 5 passed, 0 failed.")"
+gap "$out" && fail "12: running the named scripts/check.sh must clear the gap. Got: $out"
+printf '  PASS  12: gap names the verify skill, then check.sh, then the stack skill; running check.sh clears it\n'
 
 printf '\nAll verify-completion fail-closed checks passed.\n'
