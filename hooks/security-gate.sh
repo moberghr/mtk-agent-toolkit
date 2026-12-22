@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Diagnostic: emit hook name + exit code on non-zero exit (silent on success).
-_mtk_hook_diag() { local c=$?; [[ $c -ne 0 ]] && echo "[mtk-hook:$(basename "$0")] exit $c" >&2 2>/dev/null || true; return 0; }
+_mtk_hook_diag() { local c=$?; [[ $c -ne 0 ]] && echo "[mtk-hook:${0##*/}] exit $c" >&2 2>/dev/null || true; return 0; }
 trap _mtk_hook_diag EXIT
 
 # PreToolUse security gate for Bash commands.
@@ -23,14 +23,21 @@ trap _mtk_hook_diag EXIT
 # delete-branch decision, a prompt-capable command piped into tail/head) is
 # denied (S4.12; the former interactive-guard.sh, off with MTK_INTERACTIVE_GUARD=0).
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# No process on the way in: on Git Bash each $(…) costs 25-90 ms and each awk or
+# grep more, and this runs before every Bash call (see the size caps below).
+case "$0" in
+  */*) SCRIPT_DIR="${0%/*}" ;;
+  *) SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)" ;;
+esac
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/lib/hook-io.sh"
 mtk_hook_seen security-gate.sh
 
-INPUT="$(mtk_read_payload)"
+mtk_read_payload_var
+INPUT="$MTK_PAYLOAD"
 
-TOOL_NAME=$(mtk_extract_tool_name "$INPUT" 2>/dev/null || echo "")
+if mtk_extract_string_var "${INPUT:0:4096}" tool_name; then TOOL_NAME="$MTK_VALUE"
+else TOOL_NAME=$(mtk_extract_tool_name "$INPUT" 2>/dev/null || echo ""); fi
 
 # If this is not a Bash payload, ignore it.
 if [ -n "$TOOL_NAME" ] && [ "$TOOL_NAME" != "Bash" ]; then
@@ -55,6 +62,14 @@ gate_deny() { mtk_deny "${1}${GATE_HINT}"; }
 # awk token checks visit each word a fixed number of times), so the worst
 # admitted 32 KB command costs about 1 s of CPU (user+sys, measured 2026-11-11);
 # wall-clock time on a loaded host is higher by the load factor.
+#
+# Those numbers are macOS. On Git Bash (Windows) fork is emulated and antivirus
+# scans each new process: measured 2026-12-21, $(:) took 25-55 ms and one awk
+# 35-90 ms, with spikes near 300 ms. There the number of processes is the cost,
+# not the length of the text. So every check below first asks the shell itself
+# whether the text could match at all, and starts awk or grep only when it could;
+# keep it that way. tests/hooks/test-security-gate-process-count.sh holds the
+# count down.
 MTK_GATE_MAX_BYTES="${MTK_SECURITY_GATE_MAX_BYTES:-}"
 case "$MTK_GATE_MAX_BYTES" in ''|*[!0-9]*|0*) MTK_GATE_MAX_BYTES=32768 ;; esac
 MTK_GATE_MAX_SEGMENTS="${MTK_SECURITY_GATE_MAX_SEGMENTS:-}"
@@ -80,7 +95,8 @@ _mtk_byte_len "$INPUT"
 MTK_GATE_MAX_PAYLOAD=$(( MTK_GATE_MAX_BYTES * 2 + 8192 ))
 [ "$MTK_LEN" -le "$MTK_GATE_MAX_PAYLOAD" ] || gate_too_long "payload bytes" "$MTK_LEN" "$MTK_GATE_MAX_PAYLOAD"
 
-COMMAND=$(mtk_extract_command "$INPUT" 2>/dev/null || echo "")
+if mtk_extract_string_var "$INPUT" command; then COMMAND="$MTK_VALUE"
+else COMMAND=$(mtk_extract_command "$INPUT" 2>/dev/null || echo ""); fi
 
 # Fail closed for Bash payloads we cannot parse.
 if [ -z "$COMMAND" ]; then
@@ -137,7 +153,8 @@ mtk_shift_word() {
   rest="${rest#"$word"}"; rest="${rest#"${rest%%[![:space:]]*}"}"; word="${rest%%[[:space:]]*}"
 }
 
-# One separator-free segment in, the text to judge out (nothing if exempt).
+# One separator-free segment in, the text to judge out through mtk_bs_out
+# (nothing if exempt).
 mtk_judge_segment() {
   # _peel is inherited (dynamic scope) by the find -exec and bash -c recursion,
   # so nesting counts toward the same bound.
@@ -174,7 +191,7 @@ mtk_judge_segment() {
         [ "$_peel" -le "$MTK_GATE_MAX_PREFIX" ] || break
         case "$word" in
           grep|log|diff|show|status|blame|ls-files|rev-parse|describe|shortlog|cat-file|rev-list|name-rev) return 0 ;;
-          *) printf '%s\n' "$seg"; return 0 ;;
+          *) mtk_bs_out "$seg"; return 0 ;;
         esac ;;
       find)
         # A find that deletes (-delete, -exec rm) is judged whole, so the find
@@ -182,12 +199,12 @@ mtk_judge_segment() {
         # regex, not ${rest#* -exec}: that prefix match is quadratic in bash.
         if [[ " $rest " =~ [[:space:]]-delete[[:space:]] ]] \
           || [[ " $rest " =~ [[:space:]]-(exec|execdir|ok|okdir)[[:space:]]+([^[:space:]]*/)?rm[[:space:]] ]]; then
-          printf '%s\n' "$seg"; return 0
+          mtk_bs_out "$seg"; return 0
         fi
         if [[ "$rest" =~ [[:space:]]-exec(dir)?[[:space:]](.*)$ ]]; then
           _peel=$((_peel + 1)); mtk_judge_segment "${BASH_REMATCH[2]}"; return 0
         fi
-        printf '%s\n' "$seg"; return 0 ;;
+        mtk_bs_out "$seg"; return 0 ;;
       bash|sh|zsh|dash|ksh)
         mtk_shift_word
         case "$word" in
@@ -200,7 +217,7 @@ mtk_judge_segment() {
             esac
             # Shells nested past MTK_GATE_MAX_NEST: not judged, denied.
             local _mtk_cdepth=$(( ${_mtk_cdepth:-0} + 1 ))
-            if [ "$_mtk_cdepth" -gt "$MTK_GATE_MAX_NEST" ]; then printf '%s\n' "$MTK_GATE_LATE"; return 0; fi
+            if [ "$_mtk_cdepth" -gt "$MTK_GATE_MAX_NEST" ]; then mtk_bs_out "$MTK_GATE_LATE"; return 0; fi
             # Inner text with no separator, substitution or backslash is one
             # segment: judge it here, without a splitter process.
             case "$inner" in
@@ -208,35 +225,35 @@ mtk_judge_segment() {
               *) mtk_judge_segment "$inner" ;;
             esac
             return 0 ;;
-          *) printf '%s\n' "$seg"; return 0 ;;
+          *) mtk_bs_out "$seg"; return 0 ;;
         esac ;;
       awk|gawk|mawk|nawk)
         # awk is a filter unless its program shells out: system("…") runs a
         # command, so it is not read-only then. (`print | "cmd"` already splits
         # at the `|` and leaves the command text to be judged.)
         case "$rest" in
-          *system*) printf '%s\n' "$seg" ;;
+          *system*) mtk_bs_out "$seg" ;;
         esac
         return 0 ;;
       sed)
         # sed is a filter unless it edits in place.
         case " $rest " in
-          *' -i'*|*' --in-place'*) printf '%s\n' "$seg" ;;
+          *' -i'*|*' --in-place'*) mtk_bs_out "$seg" ;;
         esac
         return 0 ;;
       *) break ;;
     esac
   done
   # Past the peel bound: judge the whole segment (never exempt it).
-  if [ "$_peel" -gt "$MTK_GATE_MAX_PREFIX" ]; then printf '%s\n' "$seg"; return 0; fi
+  if [ "$_peel" -gt "$MTK_GATE_MAX_PREFIX" ]; then mtk_bs_out "$seg"; return 0; fi
   [ -n "$word" ] || return 0
-  mtk_readonly_word "$word" || printf '%s\n' "$seg"
+  mtk_readonly_word "$word" || mtk_bs_out "$seg"
 }
 
 # Segments are cut by MTK_SEG_SPLIT_AWK (hooks/lib/gate-backstop.sh, one
 # process for the whole command); the output ends in a marker line when the
 # deadline passed or the split failed, and the caller denies on either.
-mtk_executable_text() { mtk_bs_judge_text mtk_judge_segment "${1-}"; }
+mtk_executable_text() { mtk_bs_judged mtk_judge_segment "${1-}"; }  # sets MTK_BS_TEXT
 
 # Remove text the command carries but never executes, before anything is judged.
 # Two passes, both POSIX awk (macOS has no gawk):
@@ -429,12 +446,32 @@ mtk_strip_message_values() {
   ' <<<"${1-}"
 }
 
-# Both passes; a failure in either yields empty output, which the caller turns
-# into "judge the raw command".
+# Can the text hold a message flag of git commit or gh? (-m covers
+# --message, -b --body, -t --title.) The tool has to be a word of its own: "gh"
+# alone is in every "through" of a heredoc.
+mtk_may_have_message() {
+  local _tool='(^|[[:space:];&|()/])(git|gh)[[:space:]]'
+  case "$1" in
+    *git*commit*|*gh*) case "$1" in *-m*|*-F*|*--file*|*-b*|*-t*) [[ $1 =~ $_tool ]] && return 0 ;; esac ;;
+  esac
+  return 1
+}
+
+# Can mtk_strip_inert_heredocs drop anything? Its opener line has to start with
+# git or gh (function sink), so a heredoc written to a file needs no process.
+mtk_may_have_heredoc_message() {
+  local _line=$'(^|\n)[ \t]*(git|gh)[ \t]'
+  case "$1" in *'<<'*) [[ $1 =~ $_line ]] && return 0 ;; esac
+  return 1
+}
+
+# Both passes, each only when the text can hold what it removes (otherwise a pass
+# prints its input). A failure in either yields empty output, which the caller
+# turns into "judge the raw command".
 mtk_strip_inert_text() {
-  local h
-  h="$(mtk_strip_inert_heredocs "${1-}")" || return 1
-  mtk_strip_message_values "$h"
+  local h="${1-}"
+  if mtk_may_have_heredoc_message "$h"; then h="$(mtk_strip_inert_heredocs "$h")" || return 1; fi
+  if mtk_may_have_message "$h"; then mtk_strip_message_values "$h"; else printf '%s' "$h"; fi
 }
 
 # Judge the executable text (one segment per line) for destructive commands.
@@ -636,6 +673,17 @@ mtk_destructive_reason() {
     # exit in a main rule still runs END, so END decides the status.
     END { exit (found ? 0 : 1) }
   ' <<<"${1-}"
+}
+
+# Could mtk_destructive_reason deny $1? 1 only when no rule in it can match: each
+# needs one of these words once quotes and backslashes are gone, and a `$` or a
+# backtick might expand to one. A new rule there needs its word here.
+mtk_may_be_destructive() {
+  mtk_bs_plain "${1-}"
+  case "$MTK_BS_PLAIN" in
+    *rm*|*'$'*|*'`'*|*git*push*|*git*reset*|*git*clean*|*dotnet*drop*|*find*-delete*|*find*-exec*|*find*-ok*) return 0 ;;
+  esac
+  return 1
 }
 
 # Does the command run a download as code? 0 yes, 1 no (anything else: awk
@@ -971,12 +1019,12 @@ mtk_db_input_files() {
         if (w ~ /^(git|gh|rm|cp|mv|ln|tail|grep|egrep|fgrep|rg|touch|chmod|chown|ls|make|tar|docker-compose)$/) continue
         rest = " " seg
         while (match(rest, /[ \t](-f|--file)([ \t]+|=)["\047]?[A-Za-z0-9_.:@~\/+-]+/)) {
-          f = substr(rest, RSTART, RLENGTH); sub(/^[ \t](-f|--file)([ \t]+|=)["\047]?/, "", f); print f
+          f = substr(rest, RSTART, RLENGTH); sub(/^[ \t](-f|--file)([ \t]+|=)["\047]?/, "", f); if (!seen[f]++) print f
           rest = substr(rest, RSTART + RLENGTH)
         }
         rest = seg
         while (match(rest, /(^|[^<0-9])<[ \t]*["\047]?[A-Za-z0-9_.:@~\/+-]+/)) {
-          f = substr(rest, RSTART, RLENGTH); sub(/^[^<]*<[ \t]*["\047]?/, "", f); print f
+          f = substr(rest, RSTART, RLENGTH); sub(/^[^<]*<[ \t]*["\047]?/, "", f); if (!seen[f]++) print f
           rest = substr(rest, RSTART + RLENGTH)
         }
       }
@@ -984,28 +1032,40 @@ mtk_db_input_files() {
   ' <<<"${1-}"
 }
 
+# Sets $MTK_REFS: the scripts the backstop found (an interpreter runs them, or
+# they are executed directly), then what a database client reads: psql -f x.sql,
+# usql --file=x.sql, mysql db < x.sql, `$PSQL -f`, `docker exec db psql -f`. Any
+# command counts EXCEPT a short deny-list of commands that never run a file as
+# SQL (git, gh, rm, cp, …): an allow-list of clients missed every client it did
+# not name.
 mtk_referenced_files() {
-  local _cmd="${1-}"
-  {
-    # An interpreter runs it: bash x.sh, sh ./x.sh, source x.sh, . x.sh
-    printf '%s' "$_cmd" | grep -oiE '(^|[;&|(]|[[:space:]])(bash|sh|zsh|source|\.)[[:space:]]+[A-Za-z0-9_.:@~/+-]+' || true
-    # It is executed directly: ./x.sh, /opt/x.bash. Anchored to command position — after a
-    # separator, not after a space — because `git add /tmp/x.sh` passes an absolute path as an
-    # argument and that is not execution.
-    printf '%s' "$_cmd" | grep -oE '(^|[;&|(])[[:space:]]*\.?/[A-Za-z0-9_.:@~/+-]+\.(sh|bash|zsh)' || true
-    # A database client reads it: psql -f x.sql, usql --file=x.sql, mysql db < x.sql,
-    # `$PSQL -f`, `docker exec db psql -f`. Any command counts EXCEPT a short
-    # deny-list of commands that never run a file as SQL (git, gh, rm, cp, …):
-    # an allow-list of clients missed every client it did not name.
-    mtk_db_input_files "$_cmd"
-  } 2>/dev/null \
-    | grep -oE '[A-Za-z0-9_.:@~/+-]+$' \
-    | sort -u
+  mtk_bs_referenced_files "${1-}"
+  MTK_REFS="$MTK_BS_RUN_REFS"
+  # The openers mtk_db_input_files looks for, in the text as it sees it: only
+  # backslashes dropped. A `<<` heredoc opener is not one. Text too long for old
+  # bash to edit (mtk_bs_plain gives `$`) always goes to awk.
+  local _reads='(-f|--file)[[:space:]=]|(^|[^<0-9])<[[:space:]]*["'"'"']?[A-Za-z0-9_.:@~/+-]'
+  mtk_bs_plain "${1-}"
+  if [ "$MTK_BS_PLAIN" = '$' ] || [[ ${1//\\/} =~ $_reads ]]; then
+    MTK_REFS="${MTK_REFS}
+$(mtk_db_input_files "${1-}" 2>/dev/null || true)"
+  fi
 }
 
 # Judge the command with only git/gh message text removed (mtk_strip_inert_text).
 # Never fail open: if stripping fails or yields nothing, judge the raw command.
-NORM="$(mtk_strip_inert_text "$COMMAND" 2>/dev/null || true)"
+# The judging clock starts here (MTK_GATE_T0, set when the backstop is sourced).
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/lib/gate-backstop.sh"
+NORM="$COMMAND"
+if mtk_may_have_heredoc_message "$COMMAND" || mtk_may_have_message "$COMMAND"; then
+  NORM="$(mtk_strip_inert_text "$COMMAND" 2>/dev/null || true)"
+fi
+# Git Bash drops CRs before a line break and joins `r\<CR><LF>m` into one word, so
+# they have to go before judging. Other shells keep the CR, and so does the text.
+case "${OSTYPE:-}:$NORM" in
+  msys*:*$'\r\n'*|cygwin*:*$'\r\n'*) NORM="$(awk '{ sub(/\r+$/, ""); print }' <<<"$NORM" 2>/dev/null || true)" ;;
+esac
 # A case match, not `${NORM//[[:space:]]/}`: on macOS bash 3.2 that substitution
 # is super-linear and took minutes on a 10k-char heredoc command, past the 5s
 # hook timeout (tests/hooks/test-security-gate-long-command.sh).
@@ -1022,10 +1082,19 @@ case "$NORM" in *[![:space:]]*) ;; *) NORM="$COMMAND" ;; esac
 # Counted only when the text is long enough to exceed a cap (each substitution
 # segment takes at least 2 bytes, each shell -c 5), so an ordinary command pays
 # nothing.
-_mtk_cnt_min=128
-[ $(( MTK_GATE_MAX_SUBST * 2 )) -ge "$_mtk_cnt_min" ] || _mtk_cnt_min=$(( MTK_GATE_MAX_SUBST * 2 ))
+_mtk_cnt_min=$(( MTK_GATE_MAX_SUBST * 2 ))
 [ $(( MTK_GATE_MAX_SHELL_C * 5 )) -ge "$_mtk_cnt_min" ] || _mtk_cnt_min=$(( MTK_GATE_MAX_SHELL_C * 5 ))
+_mtk_count=0
 if [ "${#NORM}" -gt "$_mtk_cnt_min" ] || [ "${#NORM}" -ge "$MTK_GATE_MAX_SEGMENTS" ]; then
+  # Text with no substitution and no shell -c can only exceed the segment cap,
+  # and the shell counts those itself (blank ones aside: nothing to judge).
+  case "$NORM" in
+    *'$('*|*'`'*|*sh[[:space:]]*-[cle]*) _mtk_count=1 ;;
+    *) _mtk_bs_lines "$NORM" $';|&\n'
+       [ "${#_MTK_BS_LINES[@]}" -le "$MTK_GATE_MAX_SEGMENTS" ] || _mtk_count=1 ;;
+  esac
+fi
+if [ "$_mtk_count" = 1 ]; then
   MTK_COUNTS="$(awk '
     { n = split($0, p, /[;|&]/); if (n == 0) n = 1; seg += n
       sc += gsub(/(bash|sh|zsh|dash|ksh)[ \t]+-(c|lc|ec)/, "&")
@@ -1082,33 +1151,34 @@ mtk_interactive_check() {
 MTK_PROMPT_CAPABLE='(^|[;&|(])[[:space:]]*(gh[[:space:]]+(pr[[:space:]]+(merge|create)|release[[:space:]]+create)|git[[:space:]]+(push|rebase))([[:space:]]|$)'
 INTERACTIVE_HINT='MTK_INTERACTIVE_GUARD=0 in .claude/settings.local.json env'
 
-grep -qE "$MTK_PROMPT_CAPABLE" <<<"$COMMAND" || return 0
+case "$COMMAND" in *gh*merge*|*gh*create*|*git*push*|*git*rebase*) ;; *) return 0 ;; esac
 
 # Judge each LINE on its own, and only lines where the command is at command
 # position: the PR that introduced this check was blocked by its own
 # `gh pr create --body "$(cat <<EOF ... )"`, whose prose carried "| tail -5".
 MTK_HIT_LINE=""
 MTK_MERGE_LINE=""
-while IFS= read -r _line; do
-  grep -qE "$MTK_PROMPT_CAPABLE" <<<"$_line" || continue
+local _help='(^|[[:space:]])(--help|-h)([[:space:]]|$)'
+local _merge='(^|[;&|(])[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'
+local _decided='(^|[[:space:]])--(no-)?delete-branch([[:space:]]|$)'
+local _hidden='\|[[:space:]]*(tail|head)([[:space:]]|$)'
+_mtk_bs_lines "$COMMAND"
+for _line in ${_MTK_BS_LINES[@]+"${_MTK_BS_LINES[@]}"}; do
+  [[ $_line =~ $MTK_PROMPT_CAPABLE ]] || continue
   # `--help` never prompts, so a help invocation on this line disqualifies it.
-  grep -qE '(^|[[:space:]])(--help|-h)([[:space:]]|$)' <<<"$_line" && continue
+  [[ $_line =~ $_help ]] && continue
   [ -n "$MTK_HIT_LINE" ] || MTK_HIT_LINE="$_line"
-  if [ -z "$MTK_MERGE_LINE" ] \
-    && grep -qE '(^|[;&|(])[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' <<<"$_line"; then
+  if [ -z "$MTK_MERGE_LINE" ] && [[ $_line =~ $_merge ]]; then
     MTK_MERGE_LINE="$_line"
   fi
-done <<MTK_LINES
-$COMMAND
-MTK_LINES
+done
 
 # Every prompt-capable mention was prose or a help invocation.
 [ -n "$MTK_HIT_LINE" ] || return 0
 
 # Block A: `gh pr merge` with no delete-branch decision. --squash/--merge/--rebase
 # leave the branch question open, so gh prompts after the merge already landed.
-if [ -n "$MTK_MERGE_LINE" ] \
-  && ! grep -qE '(^|[[:space:]])--(no-)?delete-branch([[:space:]]|$)' <<<"$MTK_MERGE_LINE"; then
+if [ -n "$MTK_MERGE_LINE" ] && ! [[ $MTK_MERGE_LINE =~ $_decided ]]; then
   mtk_deny - "$INTERACTIVE_HINT" <<'MTK_BLOCK_A'
 BLOCKED (S4.12): `gh pr merge` without a delete-branch decision prompts after the merge
 has already landed, then hangs until the Bash timeout with no visible output.
@@ -1124,7 +1194,7 @@ fi
 
 # Block B: prompt-capable command piped into tail/head, which buffer until EOF so
 # the blocking prompt never reaches the transcript.
-if grep -qE '\|[[:space:]]*(tail|head)([[:space:]]|$)' <<<"$MTK_HIT_LINE"; then
+if [[ $MTK_HIT_LINE =~ $_hidden ]]; then
   mtk_deny - "$INTERACTIVE_HINT" <<'MTK_BLOCK_B'
 BLOCKED (S4.12): piping a prompt-capable command through tail/head hides the prompt that
 blocks it — tail buffers until EOF, so a waiting command reads as "(No output)".
@@ -1141,10 +1211,9 @@ fi
 
 # ─── Deadline fallback ────────────────────────────────────────────────────────
 # The self-deadline (MTK_SECURITY_GATE_DEADLINE_SECS, hooks/lib/gate-backstop.sh)
-# counts wall-clock seconds since this shell started, which is what the
-# harness's 5 s hook timeout counts too. On a loaded host (Git Bash on Windows
-# next to a Docker VM and a build) starting the shell and sourcing the libs can
-# take most of that budget, so the deadline used to fire on `echo ok` and deny
+# is wall-clock time, as is the harness's 5 s hook timeout. On a loaded host (Git
+# Bash on Windows next to a Docker VM and a build) the shell can be slow enough
+# to reach it on a trivial command, so the deadline used to fire on `echo ok` and deny
 # every command for minutes at a time. A field sample: 132 of 148 denials in
 # ~3,500 Bash calls were this rule, 105 of them single lines under 200 chars,
 # and it never caught anything.
@@ -1227,32 +1296,43 @@ gate_late() {
 
 # Layer 1 — the de0c626 regex backstop (hooks/lib/gate-backstop.sh), run over the
 # same text. Any hit denies; the token checks below can only add denials.
-# shellcheck disable=SC1091
-source "${SCRIPT_DIR}/lib/gate-backstop.sh"
-if BACKSTOP_REASON="$(mtk_backstop_reason "$NORM")"; then
-  [ "$BACKSTOP_REASON" != "$MTK_GATE_LATE_REASON" ] || gate_late
-  gate_deny "BLOCKED: ${BACKSTOP_REASON}"
+if mtk_backstop_reason "$NORM"; then
+  [ "$MTK_BS_REASON" != "$MTK_GATE_LATE_REASON" ] || gate_late
+  gate_deny "BLOCKED: ${MTK_BS_REASON}"
 fi
 
 # Layer 2 — token checks.
+# Each grep runs only when the text holds the fixed words its pattern needs.
 # Decoded or downloaded text piped into an interpreter runs code nobody has read.
-if grep -qE 'base64[[:space:]]+([^|]*[[:space:]])?(-d|-D|--decode)([[:space:]][^|]*)?\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)' <<<"$NORM"; then
+if [[ $NORM == *base64* ]] && grep -qE 'base64[[:space:]]+([^|]*[[:space:]])?(-d|-D|--decode)([[:space:]][^|]*)?\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)' <<<"$NORM"; then
   gate_deny "BLOCKED: Piping decoded base64 into a shell runs hidden code. Decode to a file, read it, then run it."
 fi
-if grep -qE '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(python[0-9.]*|node|perl|ruby)([[:space:]]|$)' <<<"$NORM"; then
+MTK_DL=0
+case "$NORM" in *curl*|*wget*) MTK_DL=1 ;; esac
+if [ "$MTK_DL" = 1 ] && [[ $NORM == *'|'* ]] && grep -qE '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(python[0-9.]*|node|perl|ruby)([[:space:]]|$)' <<<"$NORM"; then
   gate_deny "BLOCKED: Piping a download into an interpreter (curl … | python). Download the script, read it, then run it."
 fi
 
 # A download piped into a shell runs code nobody has read.
-if grep -qE '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)' <<<"$NORM" \
-  || grep -qE '(bash|sh|zsh)[[:space:]]+(-c[[:space:]]+)?["'"'"']?(<\(|\$\()[[:space:]]*(curl|wget)' <<<"$NORM"; then
+if [ "$MTK_DL" = 1 ] && [[ $NORM == *sh* ]] && {
+  grep -qE '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)' <<<"$NORM" \
+  || grep -qE '(bash|sh|zsh)[[:space:]]+(-c[[:space:]]+)?["'"'"']?(<\(|\$\()[[:space:]]*(curl|wget)' <<<"$NORM"; }; then
   gate_deny "BLOCKED: Piping a download into a shell (curl … | sh). Download the script, read it, then run it."
 fi
 # eval or source of a download runs it the same way: eval "$(curl …)",
 # eval `wget …`, source <(curl …), . <(wget …). The case keeps the grep off
 # the allow path of commands that download nothing.
-case "$NORM" in
-  *curl*|*wget*)
+# Nothing below can match without one of these words, or `.` as a command, once
+# quotes and backslashes are gone (`$` alone: too long to test on old bash).
+if [ "$MTK_DL" = 1 ]; then
+  mtk_bs_plain "$NORM"
+  case "$MTK_BS_PLAIN" in
+    *sh*|*eval*|*source*|*python*|*perl*|*ruby*|*node*|*.[[:space:]]*|'$') ;;
+    *) MTK_DL=0 ;;
+  esac
+fi
+case "$MTK_DL" in
+  1)
     if grep -qE '(^|[^A-Za-z0-9_.-])(eval|source|\.)[[:space:]]+["'"'"']?(<\(|\$\(|`)[[:space:]]*(curl|wget)([[:space:]]|$)' <<<"$NORM"; then
       gate_deny "BLOCKED: Evaluating or sourcing a download (eval \"\$(curl …)\", source <(curl …)) runs code nobody has read. Download the script, read it, then run it."
     fi
@@ -1270,7 +1350,7 @@ esac
 # awk that shells out runs a command the read-only exemption never sees:
 # system("…"), "cmd" | getline, print … | "cmd" (and gawk's |&). Checked on the
 # whole command, because the segment split at `|` cuts these programs in half.
-if grep -qE '(^|[^A-Za-z0-9_.-])[gmn]?awk([[:space:]]|$)' <<<"$NORM" \
+if [[ $NORM == *awk* ]] && grep -qE '(^|[^A-Za-z0-9_.-])[gmn]?awk([[:space:]]|$)' <<<"$NORM" \
   && grep -qE 'system[[:space:]]*\(|\|&|[^<|]\|[[:space:]]*getline|print[f]?[^;}|]*\|[[:space:]]*["A-Za-z_]' <<<"$NORM"; then
   gate_deny "BLOCKED: this awk program runs shell commands (system(), \"cmd\" | getline, or print | \"cmd\"). Run the command directly, where the gate can judge it."
 fi
@@ -1278,11 +1358,14 @@ fi
 # Text piped into a shell executes, even when the producer is read-only
 # (`echo '<delete>' | sh`): judge every segment, no read-only exemption.
 mtk_gate_late && gate_late
-if grep -qE '\|[[:space:]]*(sudo[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)' <<<"$NORM"; then
-  EXEC_TEXT="$(MTK_SPLIT_RAW=1 mtk_bs_judge_text mtk_bs_print_seg "$NORM")"
+# The shell's own match can cross a line end, so a hit is confirmed by grep.
+MTK_PIPE_SH='\|[[:space:]]*(sudo[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)'
+if [[ $NORM =~ $MTK_PIPE_SH ]] && grep -qE "$MTK_PIPE_SH" <<<"$NORM"; then
+  MTK_SPLIT_RAW=1; mtk_bs_judged mtk_bs_print_seg "$NORM"; MTK_SPLIT_RAW=0
 else
-  EXEC_TEXT="$(mtk_executable_text "$NORM")"
+  mtk_executable_text "$NORM"
 fi
+EXEC_TEXT="$MTK_BS_TEXT"
 case "$EXEC_TEXT" in
   *"$MTK_GATE_LATE"*) gate_late ;;
   *"$MTK_GATE_SPLITERR"*) gate_deny "BLOCKED: ${MTK_GATE_SPLITERR_REASON}" ;;
@@ -1293,7 +1376,7 @@ esac
 # One pipeline and one append: a per-value loop appending to EXEC_TEXT was
 # quadratic (2.5 s for a 32 KB run of `-c a.b=c`).
 case "$NORM" in
-  *-c*)
+  *-c[[:space:]]*.*=*)
     _mtk_cvals="$(grep -oE -- '-c[[:space:]]+[A-Za-z0-9_-]+[.][A-Za-z0-9_.-]+=("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]]+)' <<<"$NORM" \
       | sed -E 's/^-c[[:space:]]+[^=]*=//; s/^["'"'"']//; s/["'"'"']$//; s/^!//' || true)"
     [ -z "$_mtk_cvals" ] || EXEC_TEXT="${EXEC_TEXT}
@@ -1320,49 +1403,26 @@ if mtk_has_destructive_sql "$EXEC_TEXT" || { [ -n "$SQL_TEXT" ] && mtk_has_sql_t
   gate_deny "BLOCKED: Destructive database operation detected. Use a migration instead."
 fi
 
-# A file under the repo's own tests/ tree carries destructive statements as fixtures, not
-# as work to run: tests/hooks/test-security-gate.sh asserts that `DROP SCHEMA` is blocked,
-# so it must contain the string to test for it. Scanning it makes the gate block its own
-# regression suite — `bash tests/hooks/test-security-gate.sh` was denied outright. Scoped
-# to tests/ inside this repo and resolved by device+inode (S1.17), so a destructive script
-# anywhere else, or a tests/ path in some other checkout, is still read and still caught.
-mtk_is_repo_test_file() {
-  local _f="${1-}" _abs _root _rel
-  _root="$(mtk_repo_root 2>/dev/null || true)"
-  [ -n "$_root" ] || return 1
-  case "$_f" in
-    /*) _abs="$_f" ;;
-    *)  _abs="$PWD/$_f" ;;
-  esac
-  _rel="$(mtk_repo_relative_path "$_abs" "$_root" 2>/dev/null || true)"
-  [ -n "$_rel" ] || return 1
-  case "$_rel" in tests/*) return 0 ;; esac
-  return 1
-}
-
 # Block: the same, hidden one level down in a script or .sql file the command runs.
 # Only existing regular files are read, and only their first 200 KB, so this stays cheap
 # on every Bash call. This narrows the gap rather than closing it — a heredoc, a file
 # generated at run time, or `curl … | bash` still carries SQL this never sees. Defence in
 # depth, not a wall.
+mtk_referenced_files "$NORM"
 while IFS= read -r _mtk_ref; do
   [ -n "$_mtk_ref" ] || continue
   [ -f "$_mtk_ref" ] || continue
-  mtk_is_repo_test_file "$_mtk_ref" && continue
-  # Strip `#` comment lines from anything that is not a .sql file: a comment executes
-  # nothing, and prose describing the blocked statements is exactly what this hook's
-  # own source (and any doc-commented migration wrapper) contains. sed, not the bash
-  # loop above, because this runs over up to 200 KB on every Bash call.
-  case "$_mtk_ref" in
-    *.sql|*.SQL) _mtk_body="$(head -c 200000 "$_mtk_ref" 2>/dev/null || true)" ;;
-    *)           _mtk_body="$(head -c 200000 "$_mtk_ref" 2>/dev/null | sed 's/[[:space:]]*#.*$//' || true)" ;;
-  esac
-  if mtk_has_destructive_sql "$_mtk_body" \
-    || { case "$_mtk_ref" in *.sql|*.SQL) mtk_has_sql_truncate "$_mtk_body" ;; *) false ;; esac; }; then
+  # `#` comments are stripped from anything that is not a .sql file: a comment
+  # executes nothing, and prose describing the blocked statements is exactly what
+  # this hook's own source (and any doc-commented migration wrapper) contains.
+  mtk_bs_ref_body "$_mtk_ref"
+  if mtk_has_destructive_sql "$MTK_BS_BODY" \
+    || { case "$_mtk_ref" in *.sql|*.SQL) mtk_has_sql_truncate "$MTK_BS_BODY" ;; *) false ;; esac; }; then
+    mtk_bs_is_repo_test_file "$_mtk_ref" && continue
     gate_deny "BLOCKED: Destructive database operation found in ${_mtk_ref}. Use a migration instead."
   fi
 done <<MTK_REFS
-$(mtk_referenced_files "$NORM")
+${MTK_REFS}
 MTK_REFS
 
 # A file a SQL client reads (-f, < file, cat file | client) is SQL whatever its
@@ -1372,9 +1432,9 @@ MTK_REFS
 while IFS= read -r _mtk_ref; do
   [ -n "$_mtk_ref" ] || continue
   [ -f "$_mtk_ref" ] && [ -r "$_mtk_ref" ] || continue
-  mtk_is_repo_test_file "$_mtk_ref" && continue
   _mtk_body="$(head -c 200000 "$_mtk_ref" 2>/dev/null || true)"
   if mtk_has_sql_truncate "$_mtk_body"; then
+    mtk_bs_is_repo_test_file "$_mtk_ref" && continue
     gate_deny "BLOCKED: Destructive database operation found in ${_mtk_ref}. Use a migration instead."
   fi
 done <<MTK_SQL_FILES
@@ -1385,8 +1445,11 @@ MTK_SQL_FILES
 # Status 1 is "clean"; anything above it is an awk failure, and a gate that
 # cannot evaluate a command must not wave it through.
 mtk_gate_late && gate_late
-REASON_RC=0
-REASON="$(mtk_destructive_reason "$EXEC_TEXT" 2>/dev/null)" || REASON_RC=$?
+REASON_RC=1
+if mtk_may_be_destructive "$EXEC_TEXT"; then
+  REASON_RC=0
+  REASON="$(mtk_destructive_reason "$EXEC_TEXT" 2>/dev/null)" || REASON_RC=$?
+fi
 case "$REASON_RC" in
   0) gate_deny "BLOCKED: ${REASON}" ;;
   1) ;;

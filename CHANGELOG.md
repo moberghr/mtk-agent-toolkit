@@ -4,6 +4,18 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+
+- `tests/hooks/test-security-gate-process-count.sh` caps the number of processes `security-gate.sh` starts per command, so the count cannot creep back up. `tests/hooks/test-hook-io-decoder.sh` also holds the new in-shell JSON string reader to its reference decoder.
+
+### Fixed
+
+- `hooks/security-gate.sh` no longer runs out of time on ordinary commands on Windows. On Git Bash each new process costs 25-90 ms (spikes near 300 ms), and the gate started 35-60 of them per call, `git status` included. It now asks the shell itself whether the text could match a rule and starts `awk` or `grep` only when it could: no process for a simple command, about 2 to 6 for a chained one or one that runs a script. No rule or backstop pattern changed.
+- The gate's deadline (`MTK_SECURITY_GATE_DEADLINE_SECS`, still 3 s) counts judging time only on bash 5+, so a slow shell start no longer uses it up. A second limit, 4 s after the shell started, keeps the hook inside its 5 s timeout, past which Claude Code would let the command run unjudged.
+- A hook payload that is cut off (the read timed out, or there is no closing brace) is denied by the gate instead of being judged as if it were whole.
+- On Git Bash the gate drops every carriage return before a line break, as that shell does. A destructive word split by a backslash and three or more of them was joined by the shell but not seen by the gate.
+- `tests/hooks/test-security-gate-rm-table.sh` runs the gate with the `bash` on `PATH`. On Windows it started the WSL launcher instead, so every row failed.
+
 ## [9.14.0] - 2026-12-15
 
 ### Added

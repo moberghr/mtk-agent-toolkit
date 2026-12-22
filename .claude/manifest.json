@@ -1013,6 +1013,12 @@
       "action": "sync",
       "description": "Verifies a build/test runner counts as verification only in command position; echo/grep/quoted/heredoc mentions do not"
     },
+    "tests/hooks/test-security-gate-process-count.sh": {
+      "source": "tests/hooks/test-security-gate-process-count.sh",
+      "target": "tests/hooks/test-security-gate-process-count.sh",
+      "action": "sync",
+      "description": "Caps how many processes security-gate starts per ordinary command (they dominate its run time on Git Bash), and pins the in-shell referenced-file scan, long/split/stalled payload reads and both deadline limits"
+    },
     "tests/hooks/test-security-gate-probes.sh": {
       "source": "tests/hooks/test-security-gate-probes.sh",
       "target": "tests/hooks/test-security-gate-probes.sh",

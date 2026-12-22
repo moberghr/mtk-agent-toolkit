@@ -33,12 +33,30 @@ MTK_GATE_MAX_PREFIX=128
 
 # Self-deadline. The harness gives the hook 5 s and treats a timed-out hook as
 # non-blocking, so a command that takes longer to judge would run unjudged.
-# Every judging loop checks the shell's own clock ($SECONDS, a builtin: no
-# process) and, once judging has run MTK_SECURITY_GATE_DEADLINE_SECS (default
-# 3) seconds, stops and denies. $SECONDS counts whole seconds since the shell
-# started, so the deny comes between DEADLINE-1 and DEADLINE seconds in.
+# Every judging loop checks the clock (builtins only: no process) and stops and
+# denies once either limit is reached:
+#   - judging has run MTK_SECURITY_GATE_DEADLINE_SECS (default 3) seconds since
+#     MTK_GATE_T0, in microseconds from EPOCHREALTIME (bash 5+). Starting the
+#     shell and reading the payload do not count: on Git Bash they could use up
+#     most of the budget before anything was judged;
+#   - $SECONDS, which counts from the start of the shell, reaches 4 (or the
+#     configured deadline when that is higher). This keeps the whole hook under
+#     the 5 s timeout however slow the start was. Never raise it to 5.
+# Without EPOCHREALTIME (bash 3.2/4) the first limit uses $SECONDS too, as before.
 MTK_GATE_DEADLINE="${MTK_SECURITY_GATE_DEADLINE_SECS:-}"
 case "$MTK_GATE_DEADLINE" in ''|*[!0-9]*|0*) MTK_GATE_DEADLINE=3 ;; esac
+MTK_GATE_HARD_STOP=4
+[ "$MTK_GATE_DEADLINE" -le "$MTK_GATE_HARD_STOP" ] || MTK_GATE_HARD_STOP="$MTK_GATE_DEADLINE"
+MTK_GATE_T0="${EPOCHREALTIME:-}"
+MTK_GATE_T0="${MTK_GATE_T0//[!0-9]/}"
+
+# Has judging run past the deadline?
+mtk_gate_late() {
+  [ "$SECONDS" -lt "$MTK_GATE_HARD_STOP" ] || return 0
+  if [ -z "$MTK_GATE_T0" ]; then [ "$SECONDS" -ge "$MTK_GATE_DEADLINE" ]; return; fi
+  local _now="${EPOCHREALTIME//[!0-9]/}"
+  [ $(( _now - MTK_GATE_T0 )) -ge $(( MTK_GATE_DEADLINE * 1000000 )) ]
+}
 # Shells nested inside `bash -c` text deeper than this are not judged level by
 # level; the command is denied as too complex instead.
 MTK_GATE_MAX_NEST=8
@@ -380,8 +398,29 @@ MTK_SUBST_SPLIT_AWK='
 #     `grep "$(<delete>)"` still yields the delete, and `rm -rf ./b/$(…)` stays
 #     an rm of a non-literal path. Quotes are not honoured: splitting can only
 #     produce more text to judge, never less.
+#   - A segment no rule can match is not emitted (put), nor is a repeat. The
+#     shell judges spend about 1 ms per segment on Git Bash, so a heredoc of
+#     ordinary code used to run into the deadline. put works on the segment with
+#     quotes and backslashes removed, which can only join text into more
+#     matches, and keeps everything a rule over the judged text reads:
+#       the words the rules key on; $ or a backtick next to a flag (it can
+#       expand to rm); cd, pushd, popd, GIT_DIR and GIT_WORK_TREE, which decide
+#       how LATER lines are judged; SQL comment marks, which can join lines;
+#       shell -c, whose nesting is bounded; and the marker lines.
+#     A line that changes state starts a new EP, so a repeat after a cd is
+#     judged again. A new rule needs its word here and in mtk_bs_inert.
 # Linear in the text.
 MTK_SEG_SPLIT_AWK='
+function put(s,   u) {
+  u = s; gsub(/["\047\\]/, "", u)
+  if (!(u ~ /[$`]/ && index(u, "-")) \
+      && u !~ /rm|git|find|dotnet|cd|pushd|popd|GIT_|[\/][*]|[*][\/]|@@MTK_|sh[ \t\r\v\f]+-(c|lc|ec)/ \
+      && u !~ /[Dd][Rr][Oo][Pp]|[Tt][Rr][Uu][Nn][Cc][Aa][Tt][Ee]|[Dd][Ee][Ll][Ee][Tt][Ee]/) return
+  if (u ~ /cd|pushd|popd|GIT_|[\/][*]|[*][\/]/) EP++
+  else if ((EP, s) in SEEN) return
+  else SEEN[EP, s] = 1
+  print ":" s
+}
 function sub_out(s, pre,   n, ch, top, buf, kind, dep, run, i, c) {
   n = split(s, ch, ""); top = 0; buf[0] = ""; kind[0] = "o"; dep[0] = 0; run = 1
   for (i = 1; i <= n; i++) {
@@ -392,7 +431,7 @@ function sub_out(s, pre,   n, ch, top, buf, kind, dep, run, i, c) {
     }
     if (c == "`") {
       buf[top] = buf[top] substr(s, run, i - run); run = i + 1
-      if (kind[top] == "b") { print ":" pre buf[top]; top--; buf[top] = buf[top] "$MTKS" }
+      if (kind[top] == "b") { put(pre buf[top]); top--; buf[top] = buf[top] "$MTKS" }
       else { top++; buf[top] = ""; kind[top] = "b"; dep[top] = 0 }
       continue
     }
@@ -401,18 +440,18 @@ function sub_out(s, pre,   n, ch, top, buf, kind, dep, run, i, c) {
       if (dep[top] > 0) { dep[top]--; continue }
       if (kind[top] == "s") {
         buf[top] = buf[top] substr(s, run, i - run); run = i + 1
-        print ":" pre buf[top]; top--; buf[top] = buf[top] "$MTKS"
+        put(pre buf[top]); top--; buf[top] = buf[top] "$MTKS"
       }
       continue
     }
   }
   buf[top] = buf[top] substr(s, run)
-  while (top > 0) { print ":" pre buf[top]; top--; buf[top] = buf[top] "$MTKS" }
-  print ":" pre buf[0]
+  while (top > 0) { put(pre buf[top]); top--; buf[top] = buf[top] "$MTKS" }
+  put(pre buf[0])
 }
 function emit(s, pre) {
   if (!RAW && (index(s, "$(") || index(s, "`"))) sub_out(s, pre)
-  else print ":" pre s
+  else put(pre s)
 }
 function seg_split(l, esc, pre,   n, ch, i, c, p, run) {
   n = split(l, ch, ""); run = 1; p = ""
@@ -448,29 +487,94 @@ END {
   print "E"
 }'
 
-# Split $2 (MTK_SEG_SPLIT_AWK) and run judge $1 on every segment, printing
-# what the judge prints. Checks the deadline before each segment; prints
-# MTK_GATE_LATE instead once it has passed, and MTK_GATE_SPLITERR when the
-# splitter did not finish. The callers deny on either marker.
+# What the segment judges output, one element per mtk_bs_out call. Not stdout:
+# capturing that takes a $(…), and the judges run on every Bash call. Not a
+# string: appending to one copies it, which is quadratic.
+MTK_BS_OUT=()
+mtk_bs_out() { MTK_BS_OUT[${#MTK_BS_OUT[@]}]="$1"; }
+
+# The non-empty lines of $1 (or its pieces between the characters of $2) into the
+# array $_MTK_BS_LINES. Not a `read` loop: the builtin reads a here-string one
+# byte at a time, ~50 us each on Git Bash.
+_MTK_BS_LINES=()
+_mtk_bs_lines() {
+  local IFS=$'\n' _noglob=0
+  [ -z "${2-}" ] || IFS="$2"
+  case "$-" in *f*) _noglob=1 ;; esac
+  set -f
+  # shellcheck disable=SC2206
+  _MTK_BS_LINES=($1)
+  [ "$_noglob" = 1 ] || set +f
+}
+
+# 0 when put (MTK_SEG_SPLIT_AWK) would drop every segment of $1, so no splitter
+# is needed. Same words. A backslash-newline can join two halves of a word, and
+# $ or a backtick needs the split to be judged.
+mtk_bs_inert() {
+  case "$1" in *'$'*|*'`'*|*'\'$'\n'*) return 1 ;; esac
+  mtk_bs_plain "$1"
+  case "$MTK_BS_PLAIN" in
+    '$'|*rm*|*git*|*find*|*dotnet*|*cd*|*pushd*|*popd*|*GIT_*|*'/*'*|*'*/'*|*@@MTK_*|*sh[[:space:]]*-[cle]*) return 1 ;;
+    *[Dd][Rr][Oo][Pp]*|*[Tt][Rr][Uu][Nn][Cc][Aa][Tt][Ee]*|*[Dd][Ee][Ll][Ee][Tt][Ee]*) return 1 ;;
+  esac
+}
+
+# Split $1 into $MTK_BS_SEGS (MTK_SEG_SPLIT_AWK's output format). Text with no
+# separator, substitution or backslash is one segment: no process. The first
+# split is kept, because both layers judge the same command text.
+_MTK_BS_SEG_KEY=""
+_MTK_BS_SEG_VAL=""
+mtk_bs_split() {
+  local _raw="${MTK_SPLIT_RAW:-0}"
+  if mtk_bs_inert "$1"; then MTK_BS_SEGS="E"; return 0; fi
+  case "$1" in
+    *[\;\|\&\\\`]*|*'$('*|*$'\n'*) ;;
+    *) MTK_BS_SEGS=":${1}"$'\n'"E"; return 0 ;;
+  esac
+  if [ -n "$_MTK_BS_SEG_KEY" ] && [ "$_MTK_BS_SEG_KEY" = "${_raw}${1}" ]; then
+    MTK_BS_SEGS="$_MTK_BS_SEG_VAL"; return 0
+  fi
+  MTK_BS_SEGS="$(awk -v RAW="$_raw" "$MTK_SEG_SPLIT_AWK" <<<"$1" 2>/dev/null)" || MTK_BS_SEGS=""
+  if [ -z "$_MTK_BS_SEG_KEY" ]; then _MTK_BS_SEG_KEY="${_raw}${1}"; _MTK_BS_SEG_VAL="$MTK_BS_SEGS"; fi
+}
+
+# Split $2 and run judge $1 on every segment; the judge adds to $MTK_BS_OUT.
+# Checks the deadline before each segment; adds MTK_GATE_LATE instead once it
+# has passed, and MTK_GATE_SPLITERR when the splitter did not finish. The
+# callers deny on either marker.
 mtk_bs_judge_text() {
-  local _judge="$1" _seg _end=0
-  while IFS= read -r _seg; do
+  local _judge="$1" _seg _end=0 MTK_BS_SEGS=""
+  # Also before the split: text with nothing to judge never enters the loop.
+  if mtk_gate_late; then mtk_bs_out "$MTK_GATE_LATE"; return 0; fi
+  mtk_bs_split "${2-}"
+  _mtk_bs_lines "$MTK_BS_SEGS"
+  for _seg in ${_MTK_BS_LINES[@]+"${_MTK_BS_LINES[@]}"}; do
     case "$_seg" in
       :*) ;;
       E) _end=1; break ;;
       *) break ;;
     esac
-    if [ "$SECONDS" -ge "$MTK_GATE_DEADLINE" ]; then printf '%s\n' "$MTK_GATE_LATE"; return 0; fi
+    if mtk_gate_late; then mtk_bs_out "$MTK_GATE_LATE"; return 0; fi
     "$_judge" "${_seg#:}"
-  done < <(printf '%s\n' "${2-}" | awk -v RAW="${MTK_SPLIT_RAW:-0}" "$MTK_SEG_SPLIT_AWK" 2>/dev/null)
-  [ "$_end" = 1 ] || printf '%s\n' "$MTK_GATE_SPLITERR"
+  done
+  [ "$_end" = 1 ] || mtk_bs_out "$MTK_GATE_SPLITERR"
+}
+
+# mtk_bs_judge_text $1 $2, with everything the judge kept in $MTK_BS_TEXT (no
+# trailing newlines). `|| :` turns errexit off inside, as the $(…) it replaces
+# did: a non-zero status in a judge must never end the gate, because an exit
+# status other than 2 lets the command run.
+mtk_bs_judged() {
+  local IFS=$' \t\n'
+  MTK_BS_OUT=()
+  mtk_bs_judge_text "$1" "${2-}" || :
+  IFS=$'\n'
+  MTK_BS_TEXT="${MTK_BS_OUT[*]-}"
+  MTK_BS_TEXT="${MTK_BS_TEXT%"${MTK_BS_TEXT##*[!$'\n']}"}"
 }
 
 # Every segment as it is, no exemption (text piped into a shell executes).
-mtk_bs_print_seg() { printf '%s\n' "$1"; }
-
-# Has judging run past the deadline? (See MTK_GATE_DEADLINE.)
-mtk_gate_late() { [ "$SECONDS" -ge "$MTK_GATE_DEADLINE" ]; }
+mtk_bs_print_seg() { mtk_bs_out "$1"; }
 
 # Reduce a command to the parts that could actually EXECUTE something.
 #
@@ -518,7 +622,7 @@ mtk_bs_shift_word() {
 mtk_bs_split_subst() {
   local _judge="$1" _seg="$2" _out _inner
   if ! _out="$(printf '%s\n' "$_seg" | awk "$MTK_SUBST_SPLIT_AWK")"; then
-    printf '%s\n' "$_seg"; return 0
+    mtk_bs_out "$_seg"; return 0
   fi
   while IFS= read -r _inner || [ -n "$_inner" ]; do
     case "$_inner" in *[![:space:]]*) "$_judge" "$_inner" ;; esac
@@ -562,7 +666,7 @@ mtk_bs_judge_segment() {
         [ "$_peel" -le "$MTK_GATE_MAX_PREFIX" ] || break
         case "$word" in
           grep|log|diff|show|status|blame|ls-files|rev-parse|describe|shortlog|cat-file|rev-list|name-rev) return 0 ;;
-          *) printf '%s\n' "$seg"; return 0 ;;
+          *) mtk_bs_out "$seg"; return 0 ;;
         esac ;;
       find)
         # `find … -exec <cmd> …`: judge <cmd>. `-delete` and anything else: judge whole.
@@ -570,7 +674,7 @@ mtk_bs_judge_segment() {
         if [[ "$rest" =~ [[:space:]]-exec(dir)?[[:space:]](.*)$ ]]; then
           _peel=$((_peel + 1)); mtk_bs_judge_segment "${BASH_REMATCH[2]}"; return 0
         fi
-        printf '%s\n' "$seg"; return 0 ;;
+        mtk_bs_out "$seg"; return 0 ;;
       bash|sh|zsh|dash|ksh)
         mtk_bs_shift_word
         case "$word" in
@@ -583,7 +687,7 @@ mtk_bs_judge_segment() {
             esac
             # Shells nested past MTK_GATE_MAX_NEST: not judged, denied.
             local _mtk_cdepth=$(( ${_mtk_cdepth:-0} + 1 ))
-            if [ "$_mtk_cdepth" -gt "$MTK_GATE_MAX_NEST" ]; then printf '%s\n' "$MTK_GATE_LATE"; return 0; fi
+            if [ "$_mtk_cdepth" -gt "$MTK_GATE_MAX_NEST" ]; then mtk_bs_out "$MTK_GATE_LATE"; return 0; fi
             # Inner text with no separator, substitution or backslash is one
             # segment: judge it here, without a splitter process.
             case "$inner" in
@@ -591,37 +695,59 @@ mtk_bs_judge_segment() {
               *) mtk_bs_judge_segment "$inner" ;;
             esac
             return 0 ;;
-          *) printf '%s\n' "$seg"; return 0 ;;
+          *) mtk_bs_out "$seg"; return 0 ;;
         esac ;;
       sed)
         # sed is a filter unless it edits in place.
         case " $rest " in
-          *' -i'*|*' --in-place'*) printf '%s\n' "$seg" ;;
+          *' -i'*|*' --in-place'*) mtk_bs_out "$seg" ;;
         esac
         return 0 ;;
       *) break ;;
     esac
   done
   # Past the peel bound: judge the whole segment (never exempt it).
-  if [ "$_peel" -gt "$MTK_GATE_MAX_PREFIX" ]; then printf '%s\n' "$seg"; return 0; fi
+  if [ "$_peel" -gt "$MTK_GATE_MAX_PREFIX" ]; then mtk_bs_out "$seg"; return 0; fi
   [ -n "$word" ] || return 0
-  mtk_bs_readonly_word "$word" || printf '%s\n' "$seg"
+  mtk_bs_readonly_word "$word" || mtk_bs_out "$seg"
 }
 
 # Segments are cut by MTK_SEG_SPLIT_AWK (one process for the whole command);
 # the output ends in a marker line when the deadline passed or the split failed.
-mtk_bs_executable_text() { mtk_bs_judge_text mtk_bs_judge_segment "${1-}"; }
+mtk_bs_executable_text() { mtk_bs_judged mtk_bs_judge_segment "${1-}"; }
 
-# S3.17: every match below feeds grep -q through process substitution, never a
-# pipe. grep -q exits on its first match, the producer takes SIGPIPE (141), and
-# pipefail turns that *success* into a non-zero pipeline — so `if <pipeline>` reads
-# FALSE and the guard FAILS OPEN on exactly the destructive commands it exists to
-# block. Process-substitution exit status is ignored, so the match stands on its own.
+# S3.17: a match never sits behind a pipe. grep -q exits on its first match, the
+# producer takes SIGPIPE (141), and pipefail turns that *success* into a non-zero
+# pipeline — so `if <pipeline>` reads FALSE and the guard FAILS OPEN on exactly
+# the destructive commands it exists to block. A here-string has no producer.
 # The destructive-SQL pattern lives in one place so the command text and any file the
 # command executes are judged by identical rules.
+#
+# mtk_bs_sql_word: does text hold a verb every SQL rule needs? A cheap test that
+# keeps grep, sed and awk off text that cannot match.
+mtk_bs_sql_word() {
+  case "${1-}" in
+    *[Dd][Rr][Oo][Pp]*|*[Tt][Rr][Uu][Nn][Cc][Aa][Tt][Ee]*|*[Dd][Ee][Ll][Ee][Tt][Ee]*) return 0 ;;
+  esac
+  return 1
+}
+# Tighter, for whole scripts, whose prose is full of "drop" and "delete": is a
+# verb followed by its object, or by a comment that could stand between the two
+# (`DROP/**/TABLE`)? Matches everything mtk_bs_has_destructive_sql and
+# mtk_sql_hit d can. Not for .sql files, where TRUNCATE needs no TABLE.
+mtk_bs_sql_statement() {
+  local LC_ALL=C _nc=0 _rc=0
+  local _re='(drop[[:space:]]*(table|database|schema|/[*]|--)|truncate[[:space:]]*(table|/[*]|--)|delete[[:space:]]*(from|/[*]|--))'
+  mtk_bs_sql_word "$1" || return 1
+  shopt -q nocasematch && _nc=1
+  shopt -s nocasematch
+  [[ $1 =~ $_re ]] || _rc=1
+  [ "$_nc" = 1 ] || shopt -u nocasematch
+  return "$_rc"
+}
 mtk_bs_has_destructive_sql() {
-  grep -qiE '(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE|DELETE\s+FROM\s+\S+\s*;?\s*$)' \
-    <(printf '%s' "${1-}")
+  mtk_bs_sql_word "${1-}" || return 1
+  grep -qiE '(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE|DELETE\s+FROM\s+\S+\s*;?\s*$)' <<<"${1-}"
 }
 
 # Files this command would execute or feed to a database client.
@@ -633,20 +759,101 @@ mtk_bs_has_destructive_sql() {
 # Only paths the command actually runs count. Matching every .sh/.sql path mentioned
 # anywhere would block `git add rebuild.sh` and `cat drop.sql`, which execute nothing —
 # reading and staging a file is not running it.
+#
+# mtk_bs_referenced_files sets $MTK_BS_RUN_REFS (scripts it runs) and
+# $MTK_BS_F_REFS (-f/--file values), one path per line. Kept for the last text,
+# because security-gate.sh asks for the scripts of the same command again. The
+# shell scans the text line by line with the same regexes; text with a line over
+# 4 KB goes to grep, because each match in the shell copies the rest of the line.
+#   run:    an interpreter runs it: bash x.sh, sh ./x.sh, source x.sh, . x.sh
+#   direct: it is executed directly: ./x.sh, /opt/x.bash. Anchored to command
+#           position — after a separator, not after a space — because
+#           `git add /tmp/x.sh` passes an absolute path as an argument and that
+#           is not execution.
+#   client: a database client reads it: psql -f x.sql, mysql --file=x.sql
+MTK_BS_RE_RUN='(^|[;&|(]|[[:space:]])(bash|sh|zsh|source|\.)[[:space:]]+[A-Za-z0-9_.:@~/+-]+'
+MTK_BS_RE_DIRECT='(^|[;&|(])[[:space:]]*\.?/[A-Za-z0-9_.:@~/+-]+\.(sh|bash|zsh)'
+MTK_BS_RE_CLIENT='(-f|--file)[=[:space:]]+[A-Za-z0-9_.:@~/+-]+'
+_MTK_BS_REFS_KEY=""
+
+# grep -o in the shell: the trailing path of every match of regex $2 in each
+# line of $1, into $_found, one per line, no duplicates. $3 = i ignores case.
+_mtk_bs_scan() {
+  local _line _rest _m _p _all="" _nc=0
+  shopt -q nocasematch && _nc=1
+  [ "${3-}" != i ] || shopt -s nocasematch
+  _mtk_bs_lines "$1"
+  for _line in ${_MTK_BS_LINES[@]+"${_MTK_BS_LINES[@]}"}; do
+    _rest="$_line"
+    while [[ $_rest =~ $2 ]]; do
+      _m="${BASH_REMATCH[0]}"
+      _all="${_all}${_m##*[!A-Za-z0-9_.:@~/+-]}"$'\n'
+      # `x` stands for the consumed text, so ^ does not match again.
+      _rest="x${_rest#*"$_m"}"
+    done
+  done
+  # Case matters again here: A.sh and a.sh can be two files.
+  [ "$_nc" = 1 ] || shopt -u nocasematch
+  _found=""
+  while IFS= read -r _p; do
+    case $'\n'"$_found" in *$'\n'"$_p"$'\n'*) ;; *) _found="${_found}${_p}"$'\n' ;; esac
+  done <<<"$_all"
+}
+_mtk_bs_long_line() { # is any line of $1 over 4 KB?
+  local _line
+  _mtk_bs_lines "$1"
+  for _line in ${_MTK_BS_LINES[@]+"${_MTK_BS_LINES[@]}"}; do [ "${#_line}" -le 4096 ] || return 0; done
+  return 1
+}
+_mtk_bs_paths() { grep -oE '[A-Za-z0-9_.:@~/+-]+$' | sort -u; }
+
 mtk_bs_referenced_files() {
-  local _cmd="${1-}"
-  {
-    # An interpreter runs it: bash x.sh, sh ./x.sh, source x.sh, . x.sh
-    printf '%s' "$_cmd" | grep -oiE '(^|[;&|(]|[[:space:]])(bash|sh|zsh|source|\.)[[:space:]]+[A-Za-z0-9_.:@~/+-]+' || true
-    # It is executed directly: ./x.sh, /opt/x.bash. Anchored to command position — after a
-    # separator, not after a space — because `git add /tmp/x.sh` passes an absolute path as an
-    # argument and that is not execution.
-    printf '%s' "$_cmd" | grep -oE '(^|[;&|(])[[:space:]]*\.?/[A-Za-z0-9_.:@~/+-]+\.(sh|bash|zsh)' || true
-    # A database client reads it: psql -f x.sql, mysql --file=x.sql
-    printf '%s' "$_cmd" | grep -oiE '(-f|--file)[=[:space:]]+[A-Za-z0-9_.:@~/+-]+' || true
-  } 2>/dev/null \
-    | grep -oE '[A-Za-z0-9_.:@~/+-]+$' \
-    | sort -u
+  local _cmd="${1-}" _found="" _run="" _may_run=0 _may_direct=0 _may_client=0
+  if [ -n "$_MTK_BS_REFS_KEY" ] && [ "$_MTK_BS_REFS_KEY" = "$_cmd" ]; then return 0; fi
+  _MTK_BS_REFS_KEY="$_cmd"; MTK_BS_RUN_REFS=""; MTK_BS_F_REFS=""
+  # The fixed text each regex needs, so ordinary text is not scanned at all.
+  case "$_cmd" in *[Ss][Hh][[:space:]]*|*[Ss][Oo][Uu][Rr][Cc][Ee][[:space:]]*|*.[[:space:]]*) _may_run=1 ;; esac
+  case "$_cmd" in */*.sh*|*/*.bash*|*/*.zsh*) _may_direct=1 ;; esac
+  case "$_cmd" in *-[Ff][=[:space:]]*|*--[Ff][Ii][Ll][Ee][=[:space:]]*) _may_client=1 ;; esac
+  [ "$_may_run$_may_direct$_may_client" != 000 ] || return 0
+  if [ "${#_cmd}" -gt 4096 ] && _mtk_bs_long_line "$_cmd"; then
+    MTK_BS_RUN_REFS="$( {
+      grep -oiE "$MTK_BS_RE_RUN" <<<"$_cmd" || true
+      grep -oE "$MTK_BS_RE_DIRECT" <<<"$_cmd" || true
+    } 2>/dev/null | _mtk_bs_paths || true)"
+    MTK_BS_F_REFS="$( { grep -oiE -e "$MTK_BS_RE_CLIENT" <<<"$_cmd" || true; } 2>/dev/null | _mtk_bs_paths || true)"
+    return 0
+  fi
+  local LC_ALL=C
+  if [ "$_may_run" = 1 ]; then _mtk_bs_scan "$_cmd" "$MTK_BS_RE_RUN" i; _run="$_found"; fi
+  _found=""
+  if [ "$_may_direct" = 1 ]; then _mtk_bs_scan "$_cmd" "$MTK_BS_RE_DIRECT"; fi
+  MTK_BS_RUN_REFS="${_run}${_found}"
+  if [ "$_may_client" = 1 ]; then _mtk_bs_scan "$_cmd" "$MTK_BS_RE_CLIENT" i; MTK_BS_F_REFS="$_found"; fi
+}
+
+# What file $1 could execute, into $MTK_BS_BODY: its first 200 KB, `#` comments
+# removed unless it is .sql. Empty when it holds no SQL the callers look for.
+# Kept for the last file (both layers read the same one). A file with a NUL
+# (UTF-16) or over 64 KB is read by head: $(…) drops NULs, so UTF-16 SQL is still
+# seen (the builtin stops at the first one), and the builtin reads byte by byte,
+# ~3 us each on Git Bash.
+_MTK_BS_BODY_KEY=""
+mtk_bs_ref_body() {
+  [ "$_MTK_BS_BODY_KEY" != "$1" ] || return 0
+  local LC_ALL=C _rc=0
+  _MTK_BS_BODY_KEY="$1"; MTK_BS_BODY=""
+  { IFS= read -r -d '' -n 65536 MTK_BS_BODY < "$1"; } 2>/dev/null || _rc=$?
+  [ "$_rc" -ne 0 ] || MTK_BS_BODY="$(head -c 200000 "$1" 2>/dev/null || true)"
+  case "$1" in
+    *.sql|*.SQL) mtk_bs_sql_word "$MTK_BS_BODY" || MTK_BS_BODY="" ;;
+    *)
+      if mtk_bs_sql_statement "$MTK_BS_BODY"; then
+        MTK_BS_BODY="$(sed 's/[[:space:]]*#.*$//' <<<"$MTK_BS_BODY" 2>/dev/null || true)"
+      else
+        MTK_BS_BODY=""
+      fi ;;
+  esac
 }
 
 # A file under the repo's own tests/ tree carries destructive statements as fixtures, not
@@ -669,40 +876,58 @@ mtk_bs_is_repo_test_file() {
   return 1
 }
 
-# Reason the base gate would have denied `text`, printed; returns 0 on a hit
-# and 1 when the base gate would have allowed it.
+# $1 with quotes and backslashes removed, into $MTK_BS_PLAIN, for the cheap
+# "could this match at all" tests. Bash 3.2 is super-linear on the substitution,
+# so there long text gets a `$`, which every such test treats as "might match".
+# Bash 5 joins the pieces between them instead: 13 ms, not 130, on 30 KB of JSON.
+mtk_bs_plain() {
+  if [ "${#1}" -le 4096 ]; then MTK_BS_PLAIN="${1//[\\\"\']/}"
+  elif [ "${BASH_VERSINFO[0]}" -ge 5 ]; then
+    _mtk_bs_lines "$1" "\"'\\"
+    local IFS=''
+    MTK_BS_PLAIN="${_MTK_BS_LINES[*]-}"
+  else MTK_BS_PLAIN='$'; fi
+}
+
+# Reason the base gate would have denied `text`, into $MTK_BS_REASON; returns 0
+# on a hit and 1 when the base gate would have allowed it. Call it in the main
+# shell (not in $(…)), so the splits and files it read are reused.
 mtk_backstop_reason() {
-  local text="${1-}" exec_text ref body
-  exec_text="$(mtk_bs_executable_text "$text")"
+  local text="${1-}" exec_text ref
+  MTK_BS_REASON=""
+  mtk_bs_executable_text "$text"; exec_text="$MTK_BS_TEXT"
   case "$exec_text" in
-    *"$MTK_GATE_LATE"*) printf '%s\n' "$MTK_GATE_LATE_REASON"; return 0 ;;
-    *"$MTK_GATE_SPLITERR"*) printf '%s\n' "$MTK_GATE_SPLITERR_REASON"; return 0 ;;
+    *"$MTK_GATE_LATE"*) MTK_BS_REASON="$MTK_GATE_LATE_REASON"; return 0 ;;
+    *"$MTK_GATE_SPLITERR"*) MTK_BS_REASON="$MTK_GATE_SPLITERR_REASON"; return 0 ;;
   esac
   if mtk_bs_has_destructive_sql "$exec_text"; then
-    printf 'Destructive database operation detected. Use a migration instead.\n'; return 0
+    MTK_BS_REASON='Destructive database operation detected. Use a migration instead.'; return 0
   fi
+  mtk_bs_referenced_files "$text"
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
-    if mtk_gate_late; then printf '%s\n' "$MTK_GATE_LATE_REASON"; return 0; fi
+    if mtk_gate_late; then MTK_BS_REASON="$MTK_GATE_LATE_REASON"; return 0; fi
     [ -f "$ref" ] || continue
-    mtk_bs_is_repo_test_file "$ref" && continue
-    case "$ref" in
-      *.sql|*.SQL) body="$(head -c 200000 "$ref" 2>/dev/null || true)" ;;
-      *)           body="$(head -c 200000 "$ref" 2>/dev/null | sed 's/[[:space:]]*#.*$//' || true)" ;;
-    esac
-    if mtk_bs_has_destructive_sql "$body"; then
-      printf 'Destructive database operation found in %s. Use a migration instead.\n' "$ref"; return 0
+    mtk_bs_ref_body "$ref"
+    if mtk_bs_has_destructive_sql "$MTK_BS_BODY" && ! mtk_bs_is_repo_test_file "$ref"; then
+      MTK_BS_REASON="Destructive database operation found in ${ref}. Use a migration instead."; return 0
     fi
   done <<MTK_BS_REFS
-$(mtk_bs_referenced_files "$text")
+${MTK_BS_RUN_REFS}
+${MTK_BS_F_REFS}
 MTK_BS_REFS
-  if grep -qE 'git\s+push\s+.*--(force|force-with-lease)\s+.*\b(main|master)\b' <<<"$exec_text"; then
-    printf 'Force push to main/master is not allowed.\n'; return 0
-  fi
-  # Prefilter only: quotes and backslashes can spell rm without the letters
-  # being adjacent (r''m, r\m), so any of them also sends the text to awk.
   case "$exec_text" in
-    *rm*|*'$'*|*[\\\'\"]*)
+    *push*--force*)
+      if grep -qE 'git\s+push\s+.*--(force|force-with-lease)\s+.*\b(main|master)\b' <<<"$exec_text"; then
+        MTK_BS_REASON='Force push to main/master is not allowed.'; return 0
+      fi ;;
+  esac
+  # Prefilter only: quotes and backslashes can spell rm without the letters
+  # being adjacent (r''m, r\m), so they are dropped first; $ and a backtick can
+  # expand to it. rm_broad answers 0 for any text with none of the three.
+  mtk_bs_plain "$exec_text"
+  case "$MTK_BS_PLAIN" in
+    *rm*|*'$'*|*'`'*)
       # Every operand of every recursive force delete is judged by rm_broad.
       # Status 1 is "clean"; anything else, an awk failure included, denies.
       local rc=0
@@ -712,9 +937,9 @@ MTK_BS_REFS
       ' <<<"$exec_text" || rc=$?
       case "$rc" in
         1) ;;
-        12) printf '%s\n' "$MTK_RM_GIT_REASON"; return 0 ;;
-        13) printf '%s\n' "$MTK_RM_XARGS_REASON"; return 0 ;;
-        *) printf '%s\n' "$MTK_RM_DENY_REASON"; return 0 ;;
+        12) MTK_BS_REASON="$MTK_RM_GIT_REASON"; return 0 ;;
+        13) MTK_BS_REASON="$MTK_RM_XARGS_REASON"; return 0 ;;
+        *) MTK_BS_REASON="$MTK_RM_DENY_REASON"; return 0 ;;
       esac ;;
   esac
   return 1

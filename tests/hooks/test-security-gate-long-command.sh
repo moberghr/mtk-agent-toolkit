@@ -78,7 +78,8 @@ elif kind.startswith("md"):
         opener = "bash <<EOF\n" if kind == "md-uq" else "bash <<'EOF'\n"
         cmd = opener + "\n".join(lines[:20]) + "\n" + RM + " -" + "rf /\nEOF"
 elif kind == "deadline":   # n substitutions in one segment, over every default cap
-    cmd = "echo " + "$(a)" * n
+    # All different and all naming rm: each has to reach the segment judges.
+    cmd = "echo " + "".join("$(" + RM + " f%d)" % i for i in range(n))
 elif kind == "prbody":     # a PR body with n markdown code spans, fed on stdin
     cmd = "gh pr create --title x --body-file - <<'EOF'\n" + "\n".join("- `item%d` uses `$(x)`" % i for i in range(n)) + "\nEOF"
 elif kind == "commitmsg":  # a git commit -m of about n bytes
@@ -186,8 +187,8 @@ run_gate MTK_SECURITY_GATE_MAX_SHELL_C=5; expect_cap "MTK_SECURITY_GATE_MAX_SHEL
 # 12. The self-deadline (MTK_SECURITY_GATE_DEADLINE_SECS, default 3): a command
 #     admitted by the caps that still takes longer to judge is denied, never
 #     allowed — the harness treats a hook past its 5 s timeout as allowing.
-#     Here the caps are lifted so ~30000 substitutions (~7 s of judging) get in.
-make_shaped deadline 30000
+#     Here the caps are lifted so 15000 substitutions (seconds of judging) get in.
+make_shaped deadline 15000
 run_gate MTK_SECURITY_GATE_MAX_BYTES=200000 MTK_SECURITY_GATE_MAX_SUBST=100000 MTK_SECURITY_GATE_DEADLINE_SECS=1
 expect_deny "judging past the deadline" 'too complex'
 

@@ -22,9 +22,11 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 python3 - "$GATE" "$TMP" <<'PY'
-import json, os, subprocess, sys
+import json, os, shutil, subprocess, sys
 gate, tmp = sys.argv[1], sys.argv[2]
 R = "r" + "m"
+# By PATH: on Windows a bare "bash" starts System32's WSL launcher first.
+BASH = shutil.which("bash") or "bash"
 
 # (decision of the 9.4.2 gate, decision now, reason when they differ, shape)
 ROWS = [
@@ -150,7 +152,7 @@ ROWS = [
 def decide(cmd):
     p = {"tool_name": "Bash", "session_id": "rm-table", "tool_input": {"command": cmd}}
     env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/nonexistent"), "LC_ALL": "C.UTF-8"}
-    r = subprocess.run(["bash", gate], input=json.dumps(p), capture_output=True, text=True, cwd=tmp, env=env)
+    r = subprocess.run([BASH, gate], input=json.dumps(p), capture_output=True, text=True, cwd=tmp, env=env)
     return {0: "A", 2: "D"}.get(r.returncode, "E%d" % r.returncode), r.stderr.strip().split("\n")[0]
 
 fails = 0
