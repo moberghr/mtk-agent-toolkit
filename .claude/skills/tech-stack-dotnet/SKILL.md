@@ -123,6 +123,7 @@ The EF Core, MediatR and runtime rules live in this skill (`## ORM & Data Layer 
 ### deny (merge: union)
 - `Read(**/appsettings.Production.json)`
 - `Bash(dotnet publish:*)` — deny-only; publish is a deploy-adjacent action bootstrap should not pre-authorize. When a pattern appears in both `allow` and `deny`, deny wins, so it is listed here only.
+- `Bash(dotnet nuget push*)` — a published package version cannot be taken back
 
 ### hooks (do NOT add)
 

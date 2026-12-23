@@ -17,6 +17,11 @@ set -euo pipefail
 #       file does not carry verbatim, plus one "settings\t<key>: <value>" line
 #       per baseline settings key ABSENT from the file (present with any value
 #       is not missing). A missing file lacks every rule and key.
+#   settings-baseline.sh --superseded <settings.json>
+#       Print each permissions.ask rule of the file that an earlier baseline
+#       wrote and a deny rule now replaces. Harmless leftovers (deny is
+#       evaluated first); nothing is changed. Exit 0 either way, 2 on
+#       invalid JSON.
 #   settings-baseline.sh --merge <settings.json> [--out <path>]
 #       Union the baseline into the file with hooks/merge-settings.sh (arrays are
 #       unioned, every existing key and rule is kept; a settings key the file
@@ -48,8 +53,8 @@ import sys; sys.stdout.reconfigure(newline="\n")  # LF even on Windows python3: 
 import json, re
 lists, cur, scalars = {"deny": [], "ask": []}, None, {}
 for line in open(sys.argv[1], encoding="utf-8"):
-    h = re.match(r"^###\s+(\w+)\s*$", line)
-    if h:
+    h = re.match(r"^###\s+(.*?)\s*$", line)
+    if h:  # any other heading, a multi-word note included, ends the current list
         cur = h.group(1) if h.group(1) in lists or h.group(1) == "settings" else None
         continue
     if line.startswith("## "):
@@ -99,6 +104,24 @@ for key, val in full.items():
     if key != "permissions" and not (isinstance(doc, dict) and key in doc):
         print("settings\t%s: %s" % (key, val)); missing += 1
 sys.exit(1 if missing else 0)
+PY
+    ;;
+  --superseded)
+    TARGET="${2:-}"; [ -n "$TARGET" ] || usage
+    [ -f "$TARGET" ] || exit 0
+    MTK_BASELINE_JSON="$(baseline_json)" python3 - "$TARGET" <<'PY'
+import sys; sys.stdout.reconfigure(newline="\n")  # LF even on Windows python3: bash parses this output
+import json, os
+try:
+    doc = json.load(open(sys.argv[1]))
+except ValueError as exc:
+    sys.stderr.write("ERROR: %s is not valid JSON (%s)\n" % (sys.argv[1], exc)); sys.exit(2)
+perms = doc.get("permissions") if isinstance(doc, dict) else None
+ask = perms.get("ask") if isinstance(perms, dict) else None
+old = set(json.loads(os.environ["MTK_BASELINE_JSON"])["permissions"]["deny"])
+for rule in ask if isinstance(ask, list) else []:
+    if isinstance(rule, str) and rule in old:
+        print(rule)
 PY
     ;;
   --merge)

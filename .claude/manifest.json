@@ -95,6 +95,42 @@
       "action": "sync",
       "description": "Team lessons lifecycle skill with capture, mine, refresh and promote modes over tasks/lessons.md and the learnings store; user-invocable as /lessons"
     },
+    "tests/hooks/test-stack-settings-additions.sh": {
+      "source": "tests/hooks/test-stack-settings-additions.sh",
+      "target": "tests/hooks/test-stack-settings-additions.sh",
+      "action": "sync",
+      "description": "Pins each tech-stack Settings Additions block: allow entries are exact commands on narrow-permissions.txt, publish denies name real publish commands"
+    },
+    ".claude/references/verify-skill-template.md": {
+      "source": ".claude/references/verify-skill-template.md",
+      "target": ".claude/references/verify-skill-template.md",
+      "action": "sync",
+      "description": "Template and rules for the project verify skill that setup-bootstrap seeds from verified commands"
+    },
+    "scripts/merge-gate-check.sh": {
+      "source": "scripts/merge-gate-check.sh",
+      "target": "scripts/merge-gate-check.sh",
+      "action": "sync",
+      "description": "Read-only merge gate report for repo-health: CI on pull requests, required status check and pull request, CODEOWNERS coverage (pass/fail/unknown)"
+    },
+    "tests/hooks/test-pr-review-mine.sh": {
+      "source": "tests/hooks/test-pr-review-mine.sh",
+      "target": "tests/hooks/test-pr-review-mine.sh",
+      "action": "sync",
+      "description": "Runs pr-review-mine.sh against a stub gh: the two-PR threshold and the Enforce in guess"
+    },
+    "tests/hooks/test-ci-review-template.sh": {
+      "source": "tests/hooks/test-ci-review-template.sh",
+      "target": "tests/hooks/test-ci-review-template.sh",
+      "action": "sync",
+      "description": "Runs the shell steps of templates/ci/pr-review.yml on a hostile scratch repo: base-commit rules and MTK version, full diffs, no shell for Claude"
+    },
+    "tests/hooks/test-merge-gate-check.sh": {
+      "source": "tests/hooks/test-merge-gate-check.sh",
+      "target": "tests/hooks/test-merge-gate-check.sh",
+      "action": "sync",
+      "description": "Runs merge-gate-check.sh against a stub gh: rulesets, classic protection, 403/404 as unknown, CODEOWNERS precedence, read-only calls"
+    },
     "tests/hooks/test-settings-baseline.sh": {
       "source": "tests/hooks/test-settings-baseline.sh",
       "target": "tests/hooks/test-settings-baseline.sh",
@@ -3568,7 +3604,7 @@
       "source": "tests/hooks/test-ci-lint-base.sh",
       "target": "tests/hooks/test-ci-lint-base.sh",
       "action": "sync",
-      "description": "Verifies scripts/ci-lint.sh diffs base...HEAD via --base instead of the vacuous git diff HEAD on a clean CI checkout"
+      "description": "Verifies scripts/ci-lint.sh diffs base...HEAD via --base instead of the vacuous git diff HEAD on a clean CI checkout, that a branch cannot hide a finding or switch packs off, and that a lint that did not run fails"
     },
     "tests/hooks/test-security-gate-falsepos.sh": {
       "source": "tests/hooks/test-security-gate-falsepos.sh",

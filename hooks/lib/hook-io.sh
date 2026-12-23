@@ -1058,7 +1058,7 @@ mtk_command_is_verification() {
         if (b == "go" && a1 == "test") return 1
         if (b == "cargo" && (a1 == "test" || a1 == "build" || a1 == "check")) return 1
       }
-      if (clean(w) ~ /(^|\/)scripts\/(validate-toolkit|run-benchmarks|mtk-verify-run)\.sh$/) return 1
+      if (clean(w) ~ /(^|\/)scripts\/(validate-toolkit|run-benchmarks|mtk-verify-run|check)\.sh$/) return 1
       return 0
     }
     function judge(seg,   n, t, k, w) {
@@ -1245,7 +1245,7 @@ mtk_verification_scope() {
   for tok in $cmd; do
     if [ "$seen_runner" -eq 0 ]; then
       case "$tok" in
-        *pytest*|*mypy*|*tsc*|*ruff*|*vitest*|*jest*|test|tests|check|*validate-toolkit.sh|*run-benchmarks.sh|*mtk-verify-run.sh)
+        *pytest*|*mypy*|*tsc*|*ruff*|*vitest*|*jest*|test|tests|check|*validate-toolkit.sh|*run-benchmarks.sh|*mtk-verify-run.sh|scripts/check.sh|*/scripts/check.sh)
           seen_runner=1 ;;
       esac
       continue
