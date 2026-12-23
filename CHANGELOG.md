@@ -27,7 +27,7 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 - **A branch could hide code from the CI lint.** `*.cs -diff` in its `.gitattributes`, one NUL byte, UTF-16, or a byte that is not UTF-8 kept a line or a whole file out of the check. `pre-commit-linters.sh --range` now reads all of these; on git older than 2.41 it warns that attributes still apply. `--cached` and `--head` read the same diff as before.
 - `scripts/ci-lint.sh` stopped without annotations or a summary on a finding whose text holds a `}`, such as the .NET SQL-injection rule.
-- `scripts/validate-toolkit.sh` can pass on Windows. Its line-ending check flagged every file under `hooks/`, `scripts/` and `tests/` on Git Bash, because `$'\r'` written inside `"$(...)"` becomes empty there. The search also passes `-U` now: without it Git Bash's `grep` hides the CR of a CRLF line ending, so the check would have missed real ones.
+- `scripts/validate-toolkit.sh` can pass on Windows. Its line-ending check flagged every file under `hooks/`, `scripts/` and `tests/` on Git Bash, because `$'\r'` written inside `"$(...)"` becomes empty there. The search also passes `-U` now: without it Git Bash's `grep` hides the CR of a CRLF line ending, so the check would have missed real ones. `tests/hooks/test-windows-smoke.sh`, the blocking step of the Windows CI job, had the same blind spot. The validator now also fails when `grep` cannot do this search at all (BusyBox has no `-U`), instead of passing without having looked.
 
 ## [9.14.0] - 2026-12-15
 
