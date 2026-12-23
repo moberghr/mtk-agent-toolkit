@@ -11,8 +11,9 @@
 #   1. Copy this file to .github/workflows/pr-lint.yml in your repo
 #   2. Commit and push — the workflow runs on every PR to main
 #
-# It pins the toolkit to the version recorded in .claude/mtk-version.json when
-# present, otherwise uses the toolkit's default branch.
+# It pins the toolkit to the version recorded in .claude/mtk-version.json on the
+# base branch, when that is newer than 9.14.0. Otherwise it uses the toolkit's
+# default branch.
 
 name: MTK Lint
 
@@ -32,20 +33,27 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0  # Full history needed for base...HEAD diff
+          persist-credentials: false
 
       - name: Resolve MTK toolkit version
         id: mtkver
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # Read from the base commit, so a pull request cannot pick an older MTK.
+          # python3 -I: without it, a json.py in the pull request would be imported.
           REF=""
-          if [ -f .claude/mtk-version.json ]; then
-            V=$(python3 -c 'import json; print(json.load(open(".claude/mtk-version.json")).get("version",""))' 2>/dev/null || true)
+          V=$(git cat-file blob "$BASE_SHA:.claude/mtk-version.json" 2>/dev/null \
+            | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("version",""))' 2>/dev/null || true)
+          case "$V" in
             # Only accept a plain version token — a crafted multiline value would
             # inject extra $GITHUB_OUTPUT lines.
-            case "$V" in
-              ""|*[!0-9A-Za-z.-]*) : ;;
-              *) REF="v$V" ;;
-            esac
-          fi
+            ""|*[!0-9A-Za-z.-]*) : ;;
+            # 9.14.0 is the last release whose linter a pull request can blind.
+            [0-8].*|9.[0-9]|9.[0-9].*|9.1[0-4]|9.1[0-4].*)
+              echo "::warning title=MTK version::This repository records MTK $V, which is too old for this workflow. Using the toolkit's default branch. Run /mtk-setup --refresh to update." ;;
+            *) REF="v$V" ;;
+          esac
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
 
       - name: Checkout MTK toolkit
@@ -55,6 +63,7 @@ jobs:
           ref: ${{ steps.mtkver.outputs.ref }}  # empty => default branch
           path: _mtk
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Run MTK linter on PR diff
         run: bash _mtk/scripts/ci-lint.sh --base "${{ github.event.pull_request.base.sha }}"

@@ -56,7 +56,7 @@ Reached via `/mtk <description>`; `implement`, `fix` and `batch-fix` are also di
 | brainstorming | explore the affected code → 2–3 approaches, tradeoffs, recommendation → wait for the engineer's pick; read-only, divergence mode only on request |
 | spec-driven-development | spec + JSON sidecar → stop for approval; `/mtk:implement <spec path>` adopts the approved spec (Phase 0.7) |
 | setup-refresh | drift-scoped refresh of all generated setup artifacts (reached via `/mtk-setup --refresh`) — staleness plan → scoped regen → diff proposals for engineer-edited files; `--check` is the read-only drift report of code against the agreed principles |
-| repo-health | 9-asset AI-readiness action checklist (no score) → audit drift → PR review mining (last N merged PRs, suggest-only `[MINED:feedback]`) |
+| repo-health | 9-asset AI-readiness action checklist (no score) → audit drift → merge gate (CI, branch rules, CODEOWNERS; read-only) → PR review mining (last N merged PRs, suggest-only `[MINED:feedback]`) |
 | mtk-doctor | install health check across core files, components, hooks, integrity, active config — PASS/WARN/FAIL, `--json`, `--fix`; `--usage` prints raw usage counts with n |
 | research-context | cited external research brief (library best-practices, version-specific behavior) grounded in named project files |
 | instructions | constitution `audit` (verify-references / verify-commands → append-only diffs) or session `capture` (new commands/gotchas), applied only with approval |

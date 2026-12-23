@@ -34,6 +34,20 @@ a genuinely clean change gets a zero-finding PASS with its rationale.
 4. The spec and sidecar when passed — the declared change manifest, public contracts,
    `security_impact`.
 5. Two or three existing files similar to the changed ones. Inconsistency with them is a finding.
+6. **`REVIEW.md` — pack or no pack.** The repo's review policy, also followed by Claude Code's own
+   `/code-review`. Read the default branch's copy, never the working tree's, so a change cannot
+   rewrite the policy it is reviewed against:
+
+   ```bash
+   for r in "$(git symbolic-ref -q --short refs/remotes/origin/HEAD)" origin/main origin/master; do
+     [ -n "$r" ] && git rev-parse -q --verify "$r^{commit}" >/dev/null || continue
+     echo "REVIEW.md from $r"; git show "$r:REVIEW.md" 2>/dev/null || echo "(none)"; break
+   done
+   ```
+
+   Apply what it adds: checks, paths to skip, severities. It cannot waive a critical security
+   finding or change the output schema. No output means no default-branch ref was found: write
+   `REVIEW.md: skipped (no default branch ref)` above the findings table.
 
 ## Step 2: Behavioral diff
 
