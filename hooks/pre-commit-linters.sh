@@ -13,7 +13,7 @@ set -euo pipefail
 # current working directory (the invoking repo) — we deliberately do NOT cd.
 mtk_realpath() {
   if command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import os,sys; sys.stdout.reconfigure(newline="\n"); print(os.path.realpath(sys.argv[1]))' "$1"
+    python3 -I -c 'import os,sys; sys.stdout.reconfigure(newline="\n"); print(os.path.realpath(sys.argv[1]))' "$1"
     return
   fi
   # Fallback: resolve symlinks manually (no readlink -f on stock macOS).
@@ -72,6 +72,7 @@ DIFF_SOURCE="cached"          # cached | head | range
 DIFF_RANGE=""                 # git range expression when DIFF_SOURCE=range
 STACK=""                      # auto-detect if empty
 OUTPUT="json"                 # json | human
+DOMAINS_FILE=".claude/domains"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -79,10 +80,11 @@ while [ $# -gt 0 ]; do
     --head)    DIFF_SOURCE="head"; shift ;;
     --range)   DIFF_SOURCE="range"; DIFF_RANGE="${2:-}"; shift 2 ;;
     --stack)   STACK="${2:-}"; shift 2 ;;
+    --domains) DOMAINS_FILE="${2:-}"; shift 2 ;;
     --human)   OUTPUT="human"; shift ;;
     -h|--help)
       cat <<'EOF'
-Usage: hooks/pre-commit-linters.sh [--cached | --head | --range <expr>] [--stack <name>] [--human]
+Usage: hooks/pre-commit-linters.sh [--cached | --head | --range <expr>] [--stack <name>] [--domains <file>] [--human]
 
 Scans staged changes (--cached, default), HEAD changes (--head), or a git range
 (--range base...HEAD) with deterministic patterns. The diff runs against the
@@ -95,6 +97,7 @@ JSON findings on stdout.
 --stack       Override tech stack detection (default resolves polyglot-aware via
               scripts/resolve-tech-stack.sh: subproject .claude/tech-stack, then
               root .claude/tech-stack.map, then root .claude/tech-stack)
+--domains <f> Read the active domain packs from this file (default .claude/domains)
 --human       Human-readable output instead of JSON
 EOF
       exit 0
@@ -151,7 +154,6 @@ if [ -n "$STACK" ]; then
 fi
 
 # Domain packs (activated by the invoking repo's .claude/domains — one per line)
-DOMAINS_FILE=".claude/domains"
 if [ -f "$DOMAINS_FILE" ]; then
   while IFS= read -r domain || [ -n "$domain" ]; do
     domain="$(echo "$domain" | tr -d '[:space:]')"
@@ -172,15 +174,62 @@ if [ -d "$PATTERNS_DIR/project" ]; then
   done
 fi
 
+SCAN_GREP=(grep)
+
 # --- Get diff (runs against the current working directory / invoking repo) ---
 # core.quotepath=off: by default git C-quotes any path with a non-ASCII byte
 # (`+++ "b/\303\234ber.cs"`), which the header match below would miss, so a
 # staged Über.cs went unscanned or had its findings pinned on the previous file.
 case "$DIFF_SOURCE" in
   cached) DIFF_CMD=(git -c core.quotepath=off diff --cached -U0 --no-color) ;;
-  range)  DIFF_CMD=(git -c core.quotepath=off diff "$DIFF_RANGE" -U0 --no-color) ;;
+  range)
+    # A range is somebody else's branch (CI). Its .gitattributes could mark
+    # source as binary (`*.cs -diff`) and hide it from this diff, so read
+    # attributes from the empty tree instead of the checkout.
+    RANGE_GIT=(git -c core.quotepath=off)
+    _no_attrs="$(git hash-object -t tree /dev/null)"
+    if git --attr-source="$_no_attrs" rev-parse --git-dir >/dev/null 2>&1; then
+      RANGE_GIT+=(--attr-source="$_no_attrs")
+    else
+      printf '%s\n' "pre-commit-linters: git is older than 2.41, so .gitattributes on this branch can still shape the diff" >&2
+    fi
+    # In a UTF-8 locale grep drops a line that is not valid UTF-8 (BSD), or every
+    # line number after it (GNU). The C locale compares bytes.
+    SCAN_GREP=(env LC_ALL=C grep -a)
+    DIFF_CMD=("${RANGE_GIT[@]}" diff --no-ext-diff --no-textconv "$DIFF_RANGE" -U0 --no-color)
+    ;;
   *)      DIFF_CMD=(git -c core.quotepath=off diff HEAD -U0 --no-color) ;;
 esac
+
+# Files git calls binary give no added lines, so one NUL byte, or UTF-16, would
+# hide a whole source file from every rule. In a range, diff such files again as
+# text, unless the name says there is nothing to read in them.
+BINARY_PATHS=()
+if [ "$DIFF_SOURCE" = "range" ]; then
+  _numstat="$(mktemp)"
+  "${RANGE_GIT[@]}" diff --no-ext-diff --no-textconv --no-renames --numstat -z "$DIFF_RANGE" > "$_numstat"
+  while IFS= read -r -d '' _rec; do
+    case "$_rec" in "-"$'\t'"-"$'\t'*) ;; *) continue ;; esac
+    _path="${_rec#-$'\t'-$'\t'}"
+    case "$(printf '%s' "${_path##*/}" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in
+      *.png|*.jpg|*.jpeg|*.gif|*.bmp|*.ico|*.icns|*.webp|*.avif|*.tif|*.tiff|*.heic|*.psd) ;;
+      *.woff|*.woff2|*.ttf|*.otf|*.eot|*.mp3|*.mp4|*.mov|*.wav|*.webm|*.avi|*.ogg) ;;
+      *.zip|*.gz|*.tgz|*.bz2|*.xz|*.zst|*.7z|*.rar|*.tar|*.jar|*.war|*.nupkg|*.whl) ;;
+      *.pdf|*.doc|*.docx|*.xls|*.xlsx|*.ppt|*.pptx|*.odt|*.ods) ;;
+      *.dll|*.exe|*.pdb|*.so|*.dylib|*.a|*.o|*.class|*.pyc|*.wasm|*.bin|*.dat|*.db|*.sqlite|*.snk|*.pfx|*.p12|bun.lockb) ;;
+      *) BINARY_PATHS+=(":(top,literal)$_path") ;;
+    esac
+  done < "$_numstat"
+  rm -f "$_numstat"
+fi
+
+diff_stream() {
+  "${DIFF_CMD[@]}" || return 1
+  [ "${#BINARY_PATHS[@]}" -gt 0 ] || return 0
+  # Dropping the NUL bytes also turns UTF-16 text into something a rule can match.
+  "${RANGE_GIT[@]}" diff --text --no-ext-diff --no-textconv --no-renames "$DIFF_RANGE" -U0 --no-color \
+    -- "${BINARY_PATHS[@]}" | LC_ALL=C tr -d '\000'
+}
 
 # --- Extract file:line:content for added lines ---
 # awk walks the unified diff. Hunk header @@ -a,b +c,d @@ gives new-side
@@ -202,7 +251,7 @@ esac
 # the escaped name as on the real one. LC_ALL=C: bytes in, the same bytes out
 # (sprintf("%c") of a control code is one byte; names stay byte-exact).
 added_lines() {
-  "${DIFF_CMD[@]}" | LC_ALL=C awk '
+  diff_stream | LC_ALL=C awk '
     BEGIN {
       # git C-quote escapes; octal \ooo covers every other control byte.
       Q["a"] = sprintf("%c", 7); Q["b"] = sprintf("%c", 8); Q["t"] = "\t"
@@ -338,7 +387,9 @@ added_lines > "$ADDED_LINES_CACHE"
 # rather than one per added line.
 REC_FILE=(); REC_LINE=(); REC_CONTENT=(); REC_CLASS=()
 _last_file=""; _last_class=""
-while IFS=$'\t' read -r file line content; do
+# LC_ALL=C: in a UTF-8 locale `read` takes a stray lead byte at the end of a line
+# together with the newline, and the record is lost.
+while IFS=$'\t' LC_ALL=C read -r file line content; do
   if [ "$file" != "$_last_file" ]; then
     _last_file="$file"
     _last_class="$(mtk_path_class "$file")"
@@ -355,7 +406,7 @@ scan_cached() {
   # `sed` and a `cut` per added line per rule: at 30 active rules and a
   # 1,200-line diff that is ~72,000 processes and ~50s of pre-commit wall time.
   # grep -n numbers CONTENT_CACHE from 1, and that index is the record index.
-  hits="$(grep -niE -- "$regex" "$CONTENT_CACHE" 2>/dev/null | cut -d: -f1)" || true
+  hits="$("${SCAN_GREP[@]}" -niE -- "$regex" "$CONTENT_CACHE" 2>/dev/null | LC_ALL=C cut -d: -f1)" || true
   [ -n "$hits" ] || return 0
   while IFS= read -r idx; do
     [ -n "$idx" ] || continue

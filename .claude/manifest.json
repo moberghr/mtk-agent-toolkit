@@ -119,6 +119,12 @@
       "action": "sync",
       "description": "Runs pr-review-mine.sh against a stub gh: the two-PR threshold and the Enforce in guess"
     },
+    "tests/hooks/test-ci-review-template.sh": {
+      "source": "tests/hooks/test-ci-review-template.sh",
+      "target": "tests/hooks/test-ci-review-template.sh",
+      "action": "sync",
+      "description": "Runs the shell steps of templates/ci/pr-review.yml on a hostile scratch repo: base-commit rules and MTK version, full diffs, no shell for Claude"
+    },
     "tests/hooks/test-merge-gate-check.sh": {
       "source": "tests/hooks/test-merge-gate-check.sh",
       "target": "tests/hooks/test-merge-gate-check.sh",
@@ -3592,7 +3598,7 @@
       "source": "tests/hooks/test-ci-lint-base.sh",
       "target": "tests/hooks/test-ci-lint-base.sh",
       "action": "sync",
-      "description": "Verifies scripts/ci-lint.sh diffs base...HEAD via --base instead of the vacuous git diff HEAD on a clean CI checkout"
+      "description": "Verifies scripts/ci-lint.sh diffs base...HEAD via --base instead of the vacuous git diff HEAD on a clean CI checkout, that a branch cannot hide a finding or switch packs off, and that a lint that did not run fails"
     },
     "tests/hooks/test-security-gate-falsepos.sh": {
       "source": "tests/hooks/test-security-gate-falsepos.sh",
