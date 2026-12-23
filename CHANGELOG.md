@@ -4,6 +4,10 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/validate-toolkit.sh` can pass on Windows. Its line-ending check flagged every file under `hooks/`, `scripts/` and `tests/` on Git Bash, because `$'\r'` written inside `"$(...)"` becomes empty there. The search also passes `-U` now: without it Git Bash's `grep` hides the CR of a CRLF line ending, so the check would have missed real ones.
+
 ## [9.14.0] - 2026-12-15
 
 ### Added
