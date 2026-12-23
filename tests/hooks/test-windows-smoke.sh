@@ -149,7 +149,8 @@ else
   fail "CR scan found no files under hooks/ or scripts/ to scan"
 fi
 CR_RC=0
-CR_FILES="$(cd "$REPO_ROOT" && grep -rlI "$CR" hooks scripts 2>"$SANDBOX/cr.err")" || CR_RC=$?
+# -U: Git Bash's grep hides the CR of a CRLF without it. It goes before -I (BSD grep keeps the last).
+CR_FILES="$(cd "$REPO_ROOT" && grep -rlUI "$CR" hooks scripts 2>"$SANDBOX/cr.err")" || CR_RC=$?
 # grep exit 1 = no match (clean); 0 = match; 2 or more = grep itself failed.
 if [ "$CR_RC" -ge 2 ]; then
   fail "CR scan: grep itself failed (exit $CR_RC): $(strip_cr <"$SANDBOX/cr.err")"
