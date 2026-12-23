@@ -12,7 +12,7 @@ set -euo pipefail
 #
 # These cases pin that a long command is still judged (denied with the right
 # reason when its tail is destructive, allowed otherwise). They do not assert
-# wall-clock bounds: on a loaded host those are flaky. A perl alarm watchdog
+# wall-clock bounds: on a loaded host those are flaky. A watchdog
 # (MTK_TEST_GATE_WATCHDOG, default 60 s) only stops a hang from stalling the
 # suite; measure CPU time (user+sys) when tuning the gate.
 
@@ -97,10 +97,14 @@ json.dump({"tool_name": "Bash", "tool_input": {"command": cmd}}, open(out, "w"))
 PY
 }
 
+# The perl alarm is for macOS, which has no timeout. On Git Bash it is lost on exec.
+DOG=(perl -e 'alarm shift; exec @ARGV or die' "$WATCHDOG")
+if command -v timeout >/dev/null 2>&1; then DOG=(timeout -k 2 "$WATCHDOG"); fi
+
 # Runs the gate on the payload under the watchdog; sets RC and ERR (stderr).
 run_gate() {
   RC=0
-  env "$@" LC_ALL=C.UTF-8 LANG=C.UTF-8 perl -e 'alarm shift; exec @ARGV or die' "$WATCHDOG" bash "$GATE" \
+  env "$@" LC_ALL=C.UTF-8 LANG=C.UTF-8 "${DOG[@]}" bash "$GATE" \
     < "$TMP/payload.json" >/dev/null 2>"$TMP/err" || RC=$?
   ERR="$(cat "$TMP/err")"
 }
@@ -186,7 +190,7 @@ run_gate MTK_SECURITY_GATE_MAX_SHELL_C=5; expect_cap "MTK_SECURITY_GATE_MAX_SHEL
 
 # 12. The self-deadline (MTK_SECURITY_GATE_DEADLINE_SECS, default 3): a command
 #     admitted by the caps that still takes longer to judge is denied, never
-#     allowed — the harness treats a hook past its 5 s timeout as allowing.
+#     allowed — the harness treats a hook past its 10 s timeout as allowing.
 #     Here the caps are lifted so 15000 substitutions (seconds of judging) get in.
 make_shaped deadline 15000
 run_gate MTK_SECURITY_GATE_MAX_BYTES=200000 MTK_SECURITY_GATE_MAX_SUBST=100000 MTK_SECURITY_GATE_DEADLINE_SECS=1
@@ -212,6 +216,22 @@ make_shaped "chain-xargs:xrm" 32700; run_gate; expect_deny "32 KB xargs -0 chain
 # 10. Just under the peel bound (127 prefixes): peeled to the delete.
 for shape in time assign; do
   make_shaped "chain-$shape:rf" 127; run_gate; expect_deny "127 $shape prefixes + delete" 'Recursive force-delete'
+done
+
+# 14. A file of about 64 KB. On Git Bash bash 5 blocks forever on a here-string of
+#     65537 to 65663 bytes (mtk_bs_feed), and a hung gate lets the command run.
+big_file() { # $1 bytes, $2 file: filler, then one destructive statement
+  awk -v n="$1" 'BEGIN { t = "DR" "OP TABLE users;"; n -= length(t) + 1
+    for (; n >= 12; n -= 12) print "select 100;"
+    printf "%" (n ? n : "") "s%s\n", "", t }' > "$2"
+  [ "$(wc -c < "$2")" -eq "$1" ] || { echo "FAIL: test setup: $2 is not $1 bytes" >&2; fails=$((fails + 1)); }
+}
+for size in 65536 65600 65662; do
+  for run in 'bash big.sh' 'psql -f big.sql' 'psql -f big.txt'; do
+    big_file "$size" "$TMP/${run##* }"
+    printf '{"tool_name":"Bash","tool_input":{"command":"%s"}}' "${run% *} $TMP/${run##* }" > "$TMP/payload.json"
+    run_gate; expect_deny "$run, $size bytes" 'Destructive database operation found'
+  done
 done
 
 if [ "$fails" -gt 0 ]; then

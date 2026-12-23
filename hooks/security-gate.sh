@@ -52,7 +52,7 @@ gate_deny() { mtk_deny "${1}${GATE_HINT}"; }
 # Size caps, checked before anything is judged. Judging grows with length and
 # costs a few ms per segment that holds a command substitution (measured
 # 2026-11-11 on macOS bash 3.2: ~4.5 ms per `$(…)` segment and ~1.5 s for an
-# 84 KB heredoc at load 4). The hook has a 5 s timeout, after which the harness
+# 84 KB heredoc at load 4). The hook has a 10 s timeout, after which the harness
 # treats it as non-blocking, so a long enough command with a destructive tail
 # would run unjudged. Anything over a cap is denied at once instead. Bytes are
 # measured on the raw payload and command (extracting and stripping text are
@@ -483,7 +483,7 @@ mtk_strip_inert_text() {
 # Linear in the text: per piece (a line cut at $( and backticks) at most 16 git
 # and 16 find words are judged, each scanning to the piece end.
 mtk_destructive_reason() {
-  awk -v RMR="$MTK_RM_DENY_REASON" -v RMG="$MTK_RM_GIT_REASON" -v RMX="$MTK_RM_XARGS_REASON" "${MTK_RM_AWK}"'
+  mtk_bs_feed "${1-}" awk -v RMR="$MTK_RM_DENY_REASON" -v RMG="$MTK_RM_GIT_REASON" -v RMX="$MTK_RM_XARGS_REASON" "${MTK_RM_AWK}"'
     function base(t) { sub(/^.*\//, "", t); return t }
     # Shared branches no force variant may rewrite, lease or not. A glob
     # refspec (refs/heads/*) can match them, so it counts as shared.
@@ -672,12 +672,14 @@ mtk_destructive_reason() {
     }
     # exit in a main rule still runs END, so END decides the status.
     END { exit (found ? 0 : 1) }
-  ' <<<"${1-}"
+  '
 }
 
 # Could mtk_destructive_reason deny $1? 1 only when no rule in it can match: each
 # needs one of these words once quotes and backslashes are gone, and a `$` or a
-# backtick might expand to one. A new rule there needs its word here.
+# backtick might expand to one. A new rule there needs its word here, and a deny
+# case in tests/hooks/fixtures/security-gate-superset.cases, which is what
+# test-security-gate-prechecks.sh finds a missing word with.
 mtk_may_be_destructive() {
   mtk_bs_plain "${1-}"
   case "$MTK_BS_PLAIN" in
@@ -816,7 +818,7 @@ mtk_sql_hit() {
     *) return 1 ;;
   esac
   local rc=0
-  awk -v mode="$1" '
+  mtk_bs_feed "${2-}" awk -v mode="$1" '
     function strip(s,   out, a, b, j) {
       out = ""
       while (1) {
@@ -853,7 +855,7 @@ mtk_sql_hit() {
       if (mode == "t" && (joined_hit(t) || (s != "" && joined_hit(s)))) exit 0
       exit 1
     }
-  ' <<<"${2-}" || rc=$?
+  ' || rc=$?
   [ "$rc" -ne 1 ]
 }
 mtk_has_destructive_sql() { mtk_sql_hit d "${1-}"; }
@@ -1061,14 +1063,14 @@ NORM="$COMMAND"
 if mtk_may_have_heredoc_message "$COMMAND" || mtk_may_have_message "$COMMAND"; then
   NORM="$(mtk_strip_inert_text "$COMMAND" 2>/dev/null || true)"
 fi
-# Git Bash drops CRs before a line break and joins `r\<CR><LF>m` into one word, so
+# Git Bash drops every CR in a command, so `r<CR>m` and `r\<CR><LF>m` run as rm:
 # they have to go before judging. Other shells keep the CR, and so does the text.
 case "${OSTYPE:-}:$NORM" in
-  msys*:*$'\r\n'*|cygwin*:*$'\r\n'*) NORM="$(awk '{ sub(/\r+$/, ""); print }' <<<"$NORM" 2>/dev/null || true)" ;;
+  msys*:*$'\r'*|cygwin*:*$'\r'*) NORM="${NORM//$'\r'/}" ;;
 esac
 # A case match, not `${NORM//[[:space:]]/}`: on macOS bash 3.2 that substitution
-# is super-linear and took minutes on a 10k-char heredoc command, past the 5s
-# hook timeout (tests/hooks/test-security-gate-long-command.sh).
+# is super-linear and took minutes on a 10k-char heredoc command, past the hook
+# timeout (tests/hooks/test-security-gate-long-command.sh).
 case "$NORM" in *[![:space:]]*) ;; *) NORM="$COMMAND" ;; esac
 
 # Segment and substitution caps (see the size cap above). Segments are the
@@ -1211,7 +1213,7 @@ fi
 
 # ─── Deadline fallback ────────────────────────────────────────────────────────
 # The self-deadline (MTK_SECURITY_GATE_DEADLINE_SECS, hooks/lib/gate-backstop.sh)
-# is wall-clock time, as is the harness's 5 s hook timeout. On a loaded host (Git
+# is wall-clock time, as is the harness's 10 s hook timeout. On a loaded host (Git
 # Bash on Windows next to a Docker VM and a build) the shell can be slow enough
 # to reach it on a trivial command, so the deadline used to fire on `echo ok` and deny
 # every command for minutes at a time. A field sample: 132 of 148 denials in
@@ -1301,9 +1303,10 @@ if mtk_backstop_reason "$NORM"; then
   gate_deny "BLOCKED: ${MTK_BS_REASON}"
 fi
 
-# Layer 2 — token checks.
+# Layer 2 — token checks. The clock is checked before each step that starts processes.
 # Each grep runs only when the text holds the fixed words its pattern needs.
 # Decoded or downloaded text piped into an interpreter runs code nobody has read.
+mtk_gate_late && gate_late
 if [[ $NORM == *base64* ]] && grep -qE 'base64[[:space:]]+([^|]*[[:space:]])?(-d|-D|--decode)([[:space:]][^|]*)?\|[[:space:]]*(sudo[[:space:]]+)?(env[[:space:]]+)?(bash|sh|zsh|dash|ksh)([[:space:]]|$)' <<<"$NORM"; then
   gate_deny "BLOCKED: Piping decoded base64 into a shell runs hidden code. Decode to a file, read it, then run it."
 fi
@@ -1321,7 +1324,8 @@ if [ "$MTK_DL" = 1 ] && [[ $NORM == *sh* ]] && {
 fi
 # eval or source of a download runs it the same way: eval "$(curl …)",
 # eval `wget …`, source <(curl …), . <(wget …). The case keeps the grep off
-# the allow path of commands that download nothing.
+# the allow path of commands that download nothing. A new rule needs its word
+# below and a deny case, as for mtk_may_be_destructive.
 # Nothing below can match without one of these words, or `.` as a command, once
 # quotes and backslashes are gone (`$` alone: too long to test on old bash).
 if [ "$MTK_DL" = 1 ]; then
@@ -1340,6 +1344,7 @@ case "$MTK_DL" in
     # $(true; curl …), sudo/env/command prefixes, eval -- …, source /dev/stdin
     # < <(curl …), bash <(curl …), python3 -c "$(curl …)", x=$(curl …); eval $x.
     # Status 1 is "clean"; anything else, an awk failure included, denies.
+    mtk_gate_late && gate_late
     _mtk_dl_rc=0
     mtk_download_exec "$NORM" || _mtk_dl_rc=$?
     if [ "$_mtk_dl_rc" -ne 1 ]; then
@@ -1347,6 +1352,7 @@ case "$MTK_DL" in
     fi ;;
 esac
 
+mtk_gate_late && gate_late
 # awk that shells out runs a command the read-only exemption never sees:
 # system("…"), "cmd" | getline, print … | "cmd" (and gawk's |&). Checked on the
 # whole command, because the segment split at `|` cuts these programs in half.
@@ -1389,6 +1395,7 @@ esac
 # lines, so the DELETE-without-WHERE pattern (anchored at end of statement) sees
 # the statement end rather than the flags that follow it. When the extractor
 # fails, the whole command is judged as SQL instead (fail closed).
+mtk_gate_late && gate_late
 SQL_TEXT=""
 SQL_FILES=""
 case "$NORM" in
@@ -1399,6 +1406,7 @@ case "$NORM" in
 esac
 
 # Block: database destructive operations
+mtk_gate_late && gate_late
 if mtk_has_destructive_sql "$EXEC_TEXT" || { [ -n "$SQL_TEXT" ] && mtk_has_sql_truncate "$SQL_TEXT"; }; then
   gate_deny "BLOCKED: Destructive database operation detected. Use a migration instead."
 fi
@@ -1412,6 +1420,7 @@ mtk_referenced_files "$NORM"
 while IFS= read -r _mtk_ref; do
   [ -n "$_mtk_ref" ] || continue
   [ -f "$_mtk_ref" ] || continue
+  mtk_gate_late && gate_late
   # `#` comments are stripped from anything that is not a .sql file: a comment
   # executes nothing, and prose describing the blocked statements is exactly what
   # this hook's own source (and any doc-commented migration wrapper) contains.
@@ -1432,6 +1441,7 @@ MTK_REFS
 while IFS= read -r _mtk_ref; do
   [ -n "$_mtk_ref" ] || continue
   [ -f "$_mtk_ref" ] && [ -r "$_mtk_ref" ] || continue
+  mtk_gate_late && gate_late
   _mtk_body="$(head -c 200000 "$_mtk_ref" 2>/dev/null || true)"
   if mtk_has_sql_truncate "$_mtk_body"; then
     mtk_bs_is_repo_test_file "$_mtk_ref" && continue

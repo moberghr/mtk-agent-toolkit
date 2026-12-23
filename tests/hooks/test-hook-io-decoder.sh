@@ -355,7 +355,9 @@ for kf in "$CORPUS"/*.key; do
   if mtk_extract_string_var "$P" "$key"; then
     VAR_ANSWERS=$((VAR_ANSWERS + 1)); CHECKS=$((CHECKS + 1))
     printf '%s\n' "$MTK_VALUE" > "$TMP/var.out"
-    if ! cmp -s "$TMP/old.out" "$TMP/var.out"; then
+    # Bytes, not characters: macOS awk aborts on invalid UTF-8 in a UTF-8 locale.
+    (export LC_ALL=C; ref_extract_json_string "$P" "$key") > "$TMP/var.ref" 2>/dev/null || true
+    if ! cmp -s "$TMP/var.ref" "$TMP/var.out"; then
       DIFF_FAILS=$((DIFF_FAILS + 1))
       printf '  FAIL  %s [mtk_extract_string_var, key %s]\n' "$label" "$key" >&2
     fi

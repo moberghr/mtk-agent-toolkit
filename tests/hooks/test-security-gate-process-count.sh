@@ -123,6 +123,12 @@ gate_rc < <(printf '{"tool_name":"Bash","tool_input":{"command":"echo a","x":"';
 gate_rc < <(printf '{"tool_name":"Bash","tool_input":{"command":"%s' "$pad"; sleep 7)
 [ "$RC" -eq 2 ] || fail "stalled payload over 4 KB: expected exit 2, got $RC"
 
+# Dropping trailing newlines in the shell is quadratic (36,000 took 15 s, before the
+# judging clock starts), so a long run of them has to go to awk.
+nls="$(printf '\\n%.0s' $(seq 1 50))"
+! mtk_extract_string_var "{\"command\":\"ls${nls}\"}" command || fail "a long run of trailing newlines was not left to awk"
+mtk_extract_string_var '{"command":"ls\n"}' command && [ "$MTK_VALUE" = ls ] || fail "one trailing newline: got [$MTK_VALUE]"
+
 # The splitter leaves out repeated and harmless segments. A cd before a repeat
 # changes what the repeat deletes, and a SQL comment can join two segments.
 judged() { # $1 expected exit, $2 JSON text of the command
@@ -130,19 +136,21 @@ judged() { # $1 expected exit, $2 JSON text of the command
   [ "$RC" -eq "$1" ] || fail "$2: expected exit $1, got $RC"
 }
 judged 0 "$RM -rf x; true; $RM -rf x"
-judged 2 "$RM -rf x; cd /etc; $RM -rf x"
+judged 2 "true; $RM -rf x; cd /etc; $RM -rf x"
 judged 2 "cd /etc; true; $RM -rf x"
 judged 2 'true; $X -rf /'
 judged 2 "true; r\\\\\nm -rf /"
 judged 2 "psql <<E\\nDR""OP /* a\\nplain\\nb */ TABLE x;\\nE"
 judged 2 "cd /etc\\r\\n$RM -rf x\\r\\n"
-# Git Bash joins a word split by backslash-CRLF; other shells keep the CR in it.
+# Git Bash drops every CR, so it joins a word split by one; other shells keep it.
 case "${OSTYPE:-}" in
   msys*|cygwin*)
     judged 2 "r\\\\\r\nm -rf /"
     judged 2 "r\\\\\r\r\r\nm -rf /"
     judged 2 "psql -c 'DR\\\\\r\nOP TABLE x'"
-    judged 2 "$(printf 'echo hi\\n%.0s' $(seq 1 700))r\\\\\r\nm -rf /" ;;
+    judged 2 "$(printf 'echo hi\\n%.0s' $(seq 1 700))r\\\\\r\nm -rf /"
+    judged 2 "git pu""sh -f\\r\\r\\r\\r\\r\\r\\r"
+    judged 2 'r\rm -rf /' ;;
 esac
 
 # The shell's quick look at a script must let every destructive spelling through

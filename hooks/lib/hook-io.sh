@@ -709,7 +709,8 @@ mtk_extract_command() {
 
 # mtk_extract_string_var PAYLOAD KEY: the value mtk_extract_json_string would
 # give, into $MTK_VALUE, with no process. Returns 1 without a verdict (payload
-# over 72 KB, or 16 KB before bash 5; key absent; value unterminated); the caller
+# over 72 KB, or 16 KB before bash 5; key absent; value unterminated; it ends in
+# four newlines or a CR); the caller
 # then asks awk. Works on 1 KB at a time, so an escape does not copy the rest. Same
 # rules as emit_value above: first occurrence of the key; \n \t \r \" \\ \/ \b \f
 # decoded, any other escape kept with its backslash; trailing newlines dropped,
@@ -746,6 +747,8 @@ mtk_extract_string_var() {
   # Only the closing quote leaves something in $part (or a cut-off escape).
   case "$part" in '"'*) ;; *) return 1 ;; esac
   out="${out}${piece}"
+  # Each strip copies the text, so a long run of them is left to awk as well.
+  case "$out" in *$'\n\n\n\n') return 1 ;; esac
   while [[ $out == *$'\n' ]]; do out="${out%$'\n'}"; done
   # Git Bash's $(…) also drops a CR before the last newline; leave that to awk.
   case "$out" in *$'\r') return 1 ;; esac

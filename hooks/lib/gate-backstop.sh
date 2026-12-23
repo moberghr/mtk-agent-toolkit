@@ -31,8 +31,9 @@ set -euo pipefail
 # one pass. security-gate.sh also denies such a segment up front.
 MTK_GATE_MAX_PREFIX=128
 
-# Self-deadline. The harness gives the hook 5 s and treats a timed-out hook as
-# non-blocking, so a command that takes longer to judge would run unjudged.
+# Self-deadline. The harness gives the hook 10 s (hooks/hooks.json) and treats a
+# timed-out hook as non-blocking, so a command that takes longer to judge would
+# run unjudged.
 # Every judging loop checks the clock (builtins only: no process) and stops and
 # denies once either limit is reached:
 #   - judging has run MTK_SECURITY_GATE_DEADLINE_SECS (default 3) seconds since
@@ -40,8 +41,10 @@ MTK_GATE_MAX_PREFIX=128
 #     shell and reading the payload do not count: on Git Bash they could use up
 #     most of the budget before anything was judged;
 #   - $SECONDS, which counts from the start of the shell, reaches 4 (or the
-#     configured deadline when that is higher). This keeps the whole hook under
-#     the 5 s timeout however slow the start was. Never raise it to 5.
+#     configured deadline when that is higher), however slow the start was.
+# Both are checked between steps only, so the awk or grep already running, and
+# the few between two checks, still run to their end. The rest of the 10 s is for
+# that and for writing the deny: never use it up by raising a limit.
 # Without EPOCHREALTIME (bash 3.2/4) the first limit uses $SECONDS too, as before.
 MTK_GATE_DEADLINE="${MTK_SECURITY_GATE_DEADLINE_SECS:-}"
 case "$MTK_GATE_DEADLINE" in ''|*[!0-9]*|0*) MTK_GATE_DEADLINE=3 ;; esac
@@ -408,7 +411,9 @@ MTK_SUBST_SPLIT_AWK='
 #       how LATER lines are judged; SQL comment marks, which can join lines;
 #       shell -c, whose nesting is bounded; and the marker lines.
 #     A line that changes state starts a new EP, so a repeat after a cd is
-#     judged again. A new rule needs its word here and in mtk_bs_inert.
+#     judged again. A new rule needs its word here and in mtk_bs_inert, and a deny
+#     case in tests/hooks/fixtures/security-gate-superset.cases, which is what
+#     test-security-gate-prechecks.sh finds a missing word with.
 # Linear in the text.
 MTK_SEG_SPLIT_AWK='
 function put(s,   u) {
@@ -486,6 +491,15 @@ END {
   if (NJ) { seg_split(J, 0, "MTKBSNL=1 "); if (has_esc(J)) seg_split(J, 1, "MTKBSNL=1 ") }
   print "E"
 }'
+
+# Run a command with text $1 on stdin. Not always a here-string: bash 5 writes one
+# into a pipe before the reader starts, and on Git Bash 65537 to 65663 bytes block
+# there forever. For text that can pass 64 KB: a file, or the judged segments.
+mtk_bs_feed() {
+  local _text="$1"; shift
+  if [ "${#_text}" -lt 16000 ]; then "$@" <<<"$_text"   # at most 4 bytes a character
+  else "$@" < <(printf '%s\n' "$_text" 2>/dev/null); fi
+}
 
 # What the segment judges output, one element per mtk_bs_out call. Not stdout:
 # capturing that takes a $(…), and the judges run on every Bash call. Not a
@@ -719,7 +733,8 @@ mtk_bs_executable_text() { mtk_bs_judged mtk_bs_judge_segment "${1-}"; }
 # S3.17: a match never sits behind a pipe. grep -q exits on its first match, the
 # producer takes SIGPIPE (141), and pipefail turns that *success* into a non-zero
 # pipeline — so `if <pipeline>` reads FALSE and the guard FAILS OPEN on exactly
-# the destructive commands it exists to block. A here-string has no producer.
+# the destructive commands it exists to block. mtk_bs_feed's producer is not in a
+# pipeline, so its status is ignored.
 # The destructive-SQL pattern lives in one place so the command text and any file the
 # command executes are judged by identical rules.
 #
@@ -747,7 +762,7 @@ mtk_bs_sql_statement() {
 }
 mtk_bs_has_destructive_sql() {
   mtk_bs_sql_word "${1-}" || return 1
-  grep -qiE '(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE|DELETE\s+FROM\s+\S+\s*;?\s*$)' <<<"${1-}"
+  mtk_bs_feed "${1-}" grep -qiE '(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE|DELETE\s+FROM\s+\S+\s*;?\s*$)'
 }
 
 # Files this command would execute or feed to a database client.
@@ -849,7 +864,7 @@ mtk_bs_ref_body() {
     *.sql|*.SQL) mtk_bs_sql_word "$MTK_BS_BODY" || MTK_BS_BODY="" ;;
     *)
       if mtk_bs_sql_statement "$MTK_BS_BODY"; then
-        MTK_BS_BODY="$(sed 's/[[:space:]]*#.*$//' <<<"$MTK_BS_BODY" 2>/dev/null || true)"
+        MTK_BS_BODY="$(mtk_bs_feed "$MTK_BS_BODY" sed 's/[[:space:]]*#.*$//' 2>/dev/null || true)"
       else
         MTK_BS_BODY=""
       fi ;;
@@ -918,7 +933,7 @@ ${MTK_BS_F_REFS}
 MTK_BS_REFS
   case "$exec_text" in
     *push*--force*)
-      if grep -qE 'git\s+push\s+.*--(force|force-with-lease)\s+.*\b(main|master)\b' <<<"$exec_text"; then
+      if mtk_bs_feed "$exec_text" grep -qE 'git\s+push\s+.*--(force|force-with-lease)\s+.*\b(main|master)\b'; then
         MTK_BS_REASON='Force push to main/master is not allowed.'; return 0
       fi ;;
   esac
@@ -931,10 +946,10 @@ MTK_BS_REFS
       # Every operand of every recursive force delete is judged by rm_broad.
       # Status 1 is "clean"; anything else, an awk failure included, denies.
       local rc=0
-      awk "$MTK_RM_AWK"'
+      mtk_bs_feed "$exec_text" awk "$MTK_RM_AWK"'
         { v = rm_broad($0); if (v) { hit = v; exit } }
         END { exit (hit ? 10 + hit : 1) }
-      ' <<<"$exec_text" || rc=$?
+      ' || rc=$?
       case "$rc" in
         1) ;;
         12) MTK_BS_REASON="$MTK_RM_GIT_REASON"; return 0 ;;
