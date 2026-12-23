@@ -892,16 +892,15 @@ mtk_bs_is_repo_test_file() {
 }
 
 # $1 with quotes and backslashes removed, into $MTK_BS_PLAIN, for the cheap
-# "could this match at all" tests. Bash 3.2 is super-linear on the substitution,
-# so there long text gets a `$`, which every such test treats as "might match".
-# Bash 5 joins the pieces between them instead: 13 ms, not 130, on 30 KB of JSON.
+# "could this match at all" tests. It joins the pieces between them, because the
+# substitution ${1//[…]/} is super-linear: 3.3 s, not 1 ms, on 4 KB with 280
+# quotes on bash 3.2. There, text over 4 KB still gets a `$`, which every such
+# test treats as "might match"; mtk_referenced_files relies on that limit.
 mtk_bs_plain() {
-  if [ "${#1}" -le 4096 ]; then MTK_BS_PLAIN="${1//[\\\"\']/}"
-  elif [ "${BASH_VERSINFO[0]}" -ge 5 ]; then
-    _mtk_bs_lines "$1" "\"'\\"
-    local IFS=''
-    MTK_BS_PLAIN="${_MTK_BS_LINES[*]-}"
-  else MTK_BS_PLAIN='$'; fi
+  if [ "${#1}" -gt 4096 ] && [ "${BASH_VERSINFO[0]}" -lt 5 ]; then MTK_BS_PLAIN='$'; return 0; fi
+  _mtk_bs_lines "$1" "\"'\\"
+  local IFS=''
+  MTK_BS_PLAIN="${_MTK_BS_LINES[*]-}"
 }
 
 # Reason the base gate would have denied `text`, into $MTK_BS_REASON; returns 0
