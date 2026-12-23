@@ -41,7 +41,7 @@ paths:
 
 - **S2.16** Use `effort: max` on review and security skills that must be thorough. Use `effort: high` on verification and drift-detection skills. Omit for lightweight skills.
 - **S2.17** Use `context: fork` on skills that benefit from isolated context (review, security). This runs the skill in a separate subagent context.
-- **S2.18** Use dynamic context injection (`` !`command` `` in fenced code blocks) to inject runtime state (tech stack, branch, diff stats) into skill content at load time. Prefer this over procedural "read file then decide" steps.
+- **S2.18** Use dynamic context injection (a fenced block opened with ```` ```! ````, or `` !`command` `` inline) to inject runtime state (tech stack, branch, diff stats) into skill content at load time. Prefer this over procedural "read file then decide" steps.
 
 ## Progressive Disclosure
 
