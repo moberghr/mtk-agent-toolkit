@@ -1,4 +1,4 @@
-# claude-helpers — MTK Standards
+# mtk-agent-toolkit — MTK Standards
 
 @AGENTS.md
 
@@ -6,6 +6,6 @@ The project constitution lives in AGENTS.md — read that file. This one only im
 
 ## Claude Code only
 
-- `.claude/rules/*.md` are auto-loaded by Claude Code; other harnesses must read them explicitly.
-- Keep every rule in AGENTS.md, never here: the default `claude-md-or-agents-md` mode reads this file and ignores AGENTS.md entirely — the bare `@AGENTS.md` import above is what makes it reachable — while `claude-md-and-agents-md` loads both and de-duplicates the imported file. Rule text placed in this shim is therefore duplicated in one mode and lost in the other.
-- MTK ships as a Claude Code plugin — upgrade through the plugin manager, not from this repo.
+- Claude Code loads a `.claude/rules/*.md` file when you open a file that matches its `paths:`; other harnesses must read them explicitly.
+- Keep every rule in AGENTS.md, never here: other harnesses read AGENTS.md and not this file, so a rule placed here is lost to them. By default Claude Code ignores AGENTS.md when a CLAUDE.md exists, so the bare `@AGENTS.md` line above is what loads it (modes: `docs/harness-support-matrix.md`).
+- To run this checkout's own hooks, start Claude Code with `claude --plugin-dir .`. A plain `claude` session runs the hooks of the installed MTK plugin, or none, so an edit under `hooks/` seems to have no effect.

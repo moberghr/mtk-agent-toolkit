@@ -12,6 +12,9 @@ set -euo pipefail
 # hook out and the guards failed open. The decoders now split each input line
 # at its backslashes once and print plain runs in one step.
 #
+# mtk_extract_string_var, the no-process version security-gate.sh asks first, is
+# held to the same reference: whenever it answers, the answer must be the same.
+#
 # Covers:
 #   (a) differential: a verbatim copy of each old decoder (below) is the
 #       reference, and old and new must agree on output bytes and exit code
@@ -288,6 +291,14 @@ for ascii_only in (False, True):
             {"old_string": v1, "new_string": v2}, {"old_string": v2, "new_string": v1}]}},
                    ensure_ascii=ascii_only), "new_string")
 
+# mtk_extract_string_var works on 1 KB at a time: every way an escape, a
+# multi-byte character or the closing quote can fall across the cut.
+for pad in range(1021, 1025):
+    add("1 KB cut, pad %d" % pad, kv('"' + "a" * pad + r'\\\"\né' + "b" * 1100 + r'\"' + '"'))
+for pad in (1022, 1023, 1024):
+    add("1 KB cut, closing quote, pad %d" % pad, '{"k":"' + "a" * pad + '","z":"y"}')
+    add("1 KB cut, truncated escape, pad %d" % pad, '{"k":"' + "a" * pad + "\\")
+
 # Seeded fuzz over the characters that matter to the decoder.
 FUZZ = ["\\", "\\", "\\", "\"", "\"", "n", "u", "t", "r", "/", "b", "f", "a", " ", ":",
         "\n", "\r", "k", "\"k\":\"", "\"k\"", "é", "😀", "0", "{", "}", ",", "\\\\", "\\\""]
@@ -333,6 +344,7 @@ differ() {
 }
 
 CASES=0
+VAR_ANSWERS=0
 for kf in "$CORPUS"/*.key; do
   base="${kf%.key}"
   key="$(cat "$kf")"
@@ -340,12 +352,25 @@ for kf in "$CORPUS"/*.key; do
   # The x keeps trailing line breaks that command substitution would drop.
   P="$(cat "$base.payload"; printf x)"; P="${P%x}"
   differ "$label" ref_extract_json_string mtk_extract_json_string "$P" "$key"
+  if mtk_extract_string_var "$P" "$key"; then
+    VAR_ANSWERS=$((VAR_ANSWERS + 1)); CHECKS=$((CHECKS + 1))
+    printf '%s\n' "$MTK_VALUE" > "$TMP/var.out"
+    # Bytes, not characters: macOS awk aborts on invalid UTF-8 in a UTF-8 locale.
+    (export LC_ALL=C; ref_extract_json_string "$P" "$key") > "$TMP/var.ref" 2>/dev/null || true
+    if ! cmp -s "$TMP/var.ref" "$TMP/var.out"; then
+      DIFF_FAILS=$((DIFF_FAILS + 1))
+      printf '  FAIL  %s [mtk_extract_string_var, key %s]\n' "$label" "$key" >&2
+    fi
+  fi
   differ "$label" ref_extract_json_strings extract_json_strings "$P" "$key"
   CASES=$((CASES + 1))
 done
 
 if [ "$CASES" -lt 500 ]; then
   echo "  FAIL  corpus has only $CASES cases; the generator lost some" >&2
+  FAILS=$((FAILS + 1))
+elif [ "$VAR_ANSWERS" -lt 200 ]; then
+  echo "  FAIL  mtk_extract_string_var answered only $VAR_ANSWERS of $CASES cases" >&2
   FAILS=$((FAILS + 1))
 elif [ "$DIFF_FAILS" -eq 0 ]; then
   echo "  PASS  differential: $CASES payloads, $CHECKS old/new comparisons, output bytes and exit codes identical"
