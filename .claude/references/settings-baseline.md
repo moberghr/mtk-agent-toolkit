@@ -71,8 +71,28 @@ Nothing is pre-authorized for every stack. Each tech-stack skill's
 - `Read(**/secrets.*)` — `secrets.json`, `secrets.yaml`, `secrets.yml`, any extension
 - `Read(**/*.secret)`
 - `Read(**/*.secrets)`
+- `Bash(git reset --hard*)` — discards uncommitted work for good; `git reset --soft`/`--mixed` still run
+- `Bash(git reset * --hard*)`
+- `Bash(git clean -f*)` — deletes untracked files for good; the common flag orders are spelled out because a deny on `-*f*` would also block a dry run on a path containing an `f` (`git clean -n src/foo`); the `ask` rule below catches the rest
+- `Bash(git clean -df*)`
+- `Bash(git clean -xf*)`
+- `Bash(git clean -Xf*)`
+- `Bash(git clean -dxf*)`
+- `Bash(git clean -xdf*)`
+- `Bash(git clean -d -f*)`
+- `Bash(git clean -x -f*)`
+- `Bash(git clean --force*)`
+- `Bash(git stash drop*)`
+- `Bash(git stash clear*)` — drops every stash, other worktrees' included
 
-This list is the native replacement for the retired `hooks/read-guard.sh` and
+The test for a Bash deny is: if Claude gets this wrong once, can you take it back?
+Deny it when the answer is no and no MTK step needs it. These rules are a second
+layer behind `hooks/security-gate.sh`, which parses the flags and so also catches
+orders not listed here. They also apply where the plugin is not loaded, except in a
+cloud session with several repositories and in Project threads, which read no
+repo permission rules.
+
+The `Read` rules are the native replacement for the retired `hooks/read-guard.sh` and
 covers every secret pattern that hook denied
 (`tests/hooks/test-settings-baseline.sh` pins that). Unlike the hook it has no
 `.example` / `.template` / `.sample` / `.dist` carve-out — an allow rule cannot
@@ -92,7 +112,32 @@ read.
 - `Bash(git push * --force*)` — the flag after the remote or branch
 - `Bash(git push * -f*)`
 - `Bash(git push * +*)` — a `+refspec` is a force push
-- `Bash(git reset --hard*)`
-- `Bash(git reset * --hard*)`
-- `Bash(git clean -*f*)` — `-f`, `-fd`, `-xdf`
+- `Bash(git clean -*f*)` — every flag order the deny list does not spell out (`-Xdf`, `-q -f`)
+- `Bash(git checkout -- *)` — discards uncommitted edits to the named files
+- `Bash(git checkout .)`
+- `Bash(git checkout * -- *)`
+- `Bash(git restore *)` — also prompts on the harmless `--staged` form; `git reset -- <file>` unstages without a prompt
 - `Bash(dotnet ef database drop*)`
+
+The per-path discards are `ask`, not `deny`, because MTK runs or suggests them
+itself: the failed-batch revert in `subagent-implementation`, the side-effect
+cleanup in `command-verification.md`, the remedy line of `collateral-guard.sh` and
+the restore line `scripts/workflow-checkpoint.py` writes. A cloud session waits at
+that prompt.
+
+### Opt-in rules (not merged)
+
+Bootstrap never writes these. Add them by hand to `permissions.deny` when the team
+wants a person to do every merge:
+
+```text
+Bash(gh pr merge *)
+Bash(gh api *merge*)
+```
+
+### Superseded rules
+
+Until 9.14.0 the hard reset was `ask`. A settings merge is a
+union, so older repos keep those `ask` entries beside the new `deny` ones. They are
+harmless: deny is evaluated first. `scripts/settings-baseline.sh --superseded` lists
+them, `mtk-doctor` names them, and `setup-refresh` offers to remove them.

@@ -96,19 +96,25 @@ The data-layer rules live in this skill (`## ORM & Data Layer Guidance`).
 `setup-bootstrap` merges these, after `.claude/references/settings-baseline.md`, into the project's `permissions.allow` / `permissions.deny` (never an `allowedTools` key).
 
 ### allow (merge: union)
-- `Bash(python:*)`
-- `Bash(python3:*)`
+Exact commands only. Never add an interpreter or package-manager wildcard (`python:*`, `pip:*`, `poetry:*`): it approves arbitrary code in default mode, and auto mode drops such rules. Every entry is also listed in `hooks/lib/narrow-permissions.txt` (`tests/hooks/test-stack-settings-additions.sh` pins that). `make test` and `just test` stay out: more targets can follow the first.
+
 - `Bash(pytest:*)`
-- `Bash(mypy:*)`
-- `Bash(ruff:*)`
+- `Bash(poetry run pytest:*)`
+- `Bash(ruff check:*)`
+- `Bash(ruff format:*)`
 - `Bash(black:*)`
-- `Bash(poetry:*)`
-- `Bash(pip:*)`
+- `Bash(mypy:*)`
+- `Bash(pyright:*)`
+- `Bash(flake8:*)`
+- `Bash(pylint:*)`
 - `Bash(tox:*)`
 
 ### deny (merge: union)
 - `Read(**/.env.production)`
 - `Read(**/secrets.yaml)`
+- `Bash(twine upload*)` — a published version cannot be taken back
+- `Bash(poetry publish*)`
+- `Bash(uv publish*)`
 
 ### hooks (do NOT add)
 

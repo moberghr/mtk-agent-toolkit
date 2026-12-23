@@ -37,6 +37,8 @@ AGENTS.md is the canonical constitution: every harness the team uses reads it, a
 
 **Decision rule:** If unsure, start with `/mtk fix <description>`. If the change grows beyond 3 files, switch to `/mtk <feature description>` (routes to implement). Set `MTK_AUTO_PROCEED=1` in `.claude/settings.local.json` `env` to skip the Phase 2.5 prompt on safe plans (see `.claude/references/orchestration-gates.md`).
 
+**Without the MTK plugin** (another harness, or a cloud session where it is not enabled): the commands above do not exist. Follow the Critical Rules below and run the Tech Stack build and test commands before calling work done.
+
 ---
 
 ## Tech Stack
