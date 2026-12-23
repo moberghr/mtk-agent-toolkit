@@ -12,6 +12,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - **The `instructions` audit classifies hard rules.** Every never/always/must line gets an owner (deny rule, hook, CI check or judgment) with the proposed rule. The audit now leaves old-model phrasing and contradictions to Claude Code's own `/doctor prompt-audit`.
 - **`repo-health` reports the merge gate.** `scripts/merge-gate-check.sh` says whether CI runs on pull requests, whether the default branch requires a status check and a pull request, and whether CODEOWNERS covers `.claude/` and the constitution. It only reads, and what it may not see is `unknown`, not a failure. It is a section of its own, not a tenth asset. Mined review comments now also say where each could be enforced: test, lint rule, deny rule or review line.
 - **Reviews follow the repo's `REVIEW.md`.** `compliance-reviewer` and `code-review-and-quality` read it from the default branch, so a change cannot rewrite the policy it is reviewed against. It cannot waive a critical security finding.
+- `tests/hooks/test-security-gate-process-count.sh` caps the number of processes `security-gate.sh` starts per command, so the count cannot creep back up. `tests/hooks/test-hook-io-decoder.sh` also holds the new in-shell JSON string reader to its reference decoder.
+- `tests/hooks/test-security-gate-prechecks.sh` runs the superset commands through `security-gate.sh` with and without its in-shell word lists and fails when a verdict differs, so a rule whose word is missing from them is found. That needs a deny case for each new rule in `tests/hooks/fixtures/security-gate-superset.cases`.
 
 ### Changed
 
@@ -27,6 +29,12 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 - **A branch could hide code from the CI lint.** `*.cs -diff` in its `.gitattributes`, one NUL byte, UTF-16, or a byte that is not UTF-8 kept a line or a whole file out of the check. `pre-commit-linters.sh --range` now reads all of these; on git older than 2.41 it warns that attributes still apply. `--cached` and `--head` read the same diff as before.
 - `scripts/ci-lint.sh` stopped without annotations or a summary on a finding whose text holds a `}`, such as the .NET SQL-injection rule.
+- `hooks/security-gate.sh` no longer runs out of time on ordinary commands on Windows. On Git Bash each new process costs 25-90 ms (spikes near 300 ms), and the gate started 35-60 of them per call, `git status` included. It now asks the shell itself whether the text could match a rule and starts `awk` or `grep` only when it could: no process for a simple command, about 2 to 6 for a chained one or one that runs a script. No rule or backstop pattern changed.
+- The gate's deadline (`MTK_SECURITY_GATE_DEADLINE_SECS`, still 3 s) counts judging time only on bash 5+, so a slow shell start no longer uses it up. A second limit applies 4 s after the shell started. The hook's own timeout goes from 5 to 10 s, because past it Claude Code lets the command run unjudged: both limits are checked between steps, so a slow process could still take a run past 5 s. They are now also checked for each file a command names and before each step that starts processes. An ordinary call takes no longer.
+- A hook payload that is cut off (the read timed out, or there is no closing brace) is denied by the gate instead of being judged as if it were whole.
+- On Git Bash the gate drops every carriage return in a command, as that shell does. One inside a word (`r<CR>m`), or several between a backslash and the line break, hid the word from every rule.
+- On Git Bash the gate could hang on a file of about 64 KB that a SQL client reads (`psql -f x.txt`), and the command then ran unjudged.
+- `tests/hooks/test-security-gate-rm-table.sh` runs the gate with the `bash` on `PATH`. On Windows it started the WSL launcher instead, so every row failed.
 
 ## [9.14.0] - 2026-12-15
 

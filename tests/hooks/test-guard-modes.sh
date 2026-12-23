@@ -106,7 +106,7 @@ expect "malformed name → default" shadow "$(mode 'a-b' shadow)"
 # Pinned checksum of the mtk_deny function text. It is the S3.18 floor path; a
 # change here must be a deliberate, reviewed edit to this pin.
 deny_sum="$(awk '/^mtk_deny\(\) \{/{p=1} p{print} p&&/^\}$/{exit}' "$HOOK_IO" | cksum | tr -s ' ' | tr ' ' '/')"
-expect "mtk_deny function is byte-for-byte unchanged" "3323764538/1013" "$deny_sum"
+expect "mtk_deny function is byte-for-byte unchanged" "3635499469/1483" "$deny_sum"
 
 rc=0
 err="$(env -u MTK_HOOK_ID bash -c '. "$1"; mtk_deny "floor reason" ""' _ "$HOOK_IO" 2>&1 >/dev/null)" || rc=$?

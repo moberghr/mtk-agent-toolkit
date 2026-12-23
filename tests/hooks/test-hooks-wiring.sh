@@ -83,7 +83,13 @@ tmo = [h["timeout"] for h in handlers(path) if h["script"] == "context-guard.sh"
 if tmo != ["5"]:
     fails.append("context-guard.sh handler timeout must be exactly 5, got %r" % (tmo,))
 
-# 3d. the failure critic runs after every failed Bash call: its handler timeout stays 5 s.
+# 3d. the security gate stops itself after 4 s, but only between steps: past its handler
+# timeout the command runs unjudged, so that stays well above.
+sg = [h["timeout"] for h in handlers(path) if h["script"] == "security-gate.sh"]
+if sg != ["10"]:
+    fails.append("security-gate.sh handler timeout must be exactly 10, got %r" % (sg,))
+
+# 3e. the failure critic runs after every failed Bash call: its handler timeout stays 5 s.
 fc = [(h["event"], h["timeout"]) for h in handlers(path) if h["script"] == "failure-critic.sh"]
 if fc != [("PostToolUseFailure", "5")]:
     fails.append("failure-critic.sh must be one PostToolUseFailure handler with timeout 5, got %r" % (fc,))
