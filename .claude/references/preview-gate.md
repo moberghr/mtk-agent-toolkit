@@ -11,7 +11,8 @@ Read this companion from `setup-bootstrap` STEP 3.5b when the engineer passed
 `--preview`. **Do not write any files yet** while following this flow.
 
 1. Hold the generated content in memory (AGENTS.md body, the `CLAUDE.md`
-   shim, each `.claude/rules/*.md` body, pre-commit-review-list).
+   shim, each `.claude/rules/*.md` body, pre-commit-review-list, the project
+   verify skill when one will be seeded).
 2. For each pending file, stage it to a temp path and compute size with
    `scripts/count-tokens.sh`:
    ```bash
@@ -31,6 +32,7 @@ Read this companion from `setup-bootstrap` STEP 3.5b when the engineer passed
    .claude/rules/data-layer.md                   NEW           38      401
    .claude/rules/project-specific.md             NEW           29      314
    .claude/references/pre-commit-review-list.md  NEW           24      268
+   .claude/skills/verify/SKILL.md                NEW           18      190
    ```
    If any row shows `FAIL`, refuse to proceed: print "Generated AGENTS.md
    exceeds 120 lines — move <section> to .claude/rules/<name>.md" and abort.

@@ -33,6 +33,31 @@ ruff check
 ruff format
 mypy
 tsc
+poetry run pytest
+black
+pyright
+flake8
+pylint
+tox
+npm run typecheck
+pnpm run typecheck
+yarn run typecheck
+bun test
+bun run test
+bun run build
+bun run lint
+bun run typecheck
+npx tsc --noEmit
+npx eslint
+npx biome check
+npx biome format
+npx prettier
+oxlint
+cargo check
+cargo test
+cargo fmt
+cargo clippy
+cargo build
 git status
 git diff
 git log

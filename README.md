@@ -676,6 +676,20 @@ Hooks read the session transcript locally (completion evidence, cost estimates).
 
 ---
 
+## Where MTK runs
+
+MTK's hooks, skills and agents exist only where the plugin is loaded. What is committed to the repo reaches further.
+
+| Where | MTK plugin (skills, agents, hooks) | Repo `permissions` rules | `AGENTS.md` / `CLAUDE.md` |
+|---|---|---|---|
+| Local CLI, desktop, IDE | Yes, once installed | `allow`, `ask` and `deny` | Yes |
+| Claude Code cloud session | Only if enabled for your account at [claude.ai/customize/plugins](https://claude.ai/customize/plugins); a local install does not carry over, and a marketplace listed in the repo's settings is not added | With one repository: `ask` and `deny`, not `allow`. With several: none | Yes |
+| Claude Code Project thread | Do not rely on it: repo hooks are ignored | Ignored | Yes |
+
+The docs do not say whether every plugin hook runs in a cloud session once the plugin is enabled, so treat the local gates as absent there until you have seen one fire. Keep each hard rule as a plain sentence in `AGENTS.md`, and let CI and branch protection be the gate that applies everywhere. See the Claude Code docs on [cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web) and [permissions](https://code.claude.com/docs/en/permissions).
+
+---
+
 ## Security
 
 **What the toolkit enforces:** no hardcoded secrets; parameterized queries only; no PII in logs; audit trails for state mutations; auth on every endpoint; least-privilege IAM; input validation at boundaries.

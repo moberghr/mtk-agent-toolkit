@@ -4,8 +4,29 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+
+- **`mtk-doctor` checks permission rules and auto mode.** The `security` section WARNs on a broad `permissions.allow` rule (`Bash(npm:*)`, `Bash(python *)`, `Bash(*)`), on an allow rule that matches a command that cannot be taken back (`Bash(git push*)`), and on an `autoMode` list in `~/.claude/settings.json` without `"$defaults"`, which replaces Claude Code's built-in rules. `--fix` changes none of them, and a rule that may hold a token is not printed.
+- **README: where MTK runs.** A table says what applies in a local session, a cloud session and a Project thread. The generated `AGENTS.md` now says what to do when the plugin is absent.
+- **Bootstrap seeds a project `verify` skill.** Claude Code runs a project skill of that name before each commit. `/mtk-setup` writes `.claude/skills/verify/SKILL.md` with the build it verified and the stack's test commands, which it says it did not run. It never overwrites an existing one, and writes none when the build failed. The completion gate names that skill, or `scripts/check.sh`, when the repo has one, and counts a run of `scripts/check.sh` as verification.
+- **The `instructions` audit classifies hard rules.** Every never/always/must line gets an owner (deny rule, hook, CI check or judgment) with the proposed rule. The audit now leaves old-model phrasing and contradictions to Claude Code's own `/doctor prompt-audit`.
+- **`repo-health` reports the merge gate.** `scripts/merge-gate-check.sh` says whether CI runs on pull requests, whether the default branch requires a status check and a pull request, and whether CODEOWNERS covers `.claude/` and the constitution. It only reads, and what it may not see is `unknown`, not a failure. It is a section of its own, not a tenth asset. Mined review comments now also say where each could be enforced: test, lint rule, deny rule or review line.
+- **Reviews follow the repo's `REVIEW.md`.** `compliance-reviewer` and `code-review-and-quality` read it from the default branch, so a change cannot rewrite the policy it is reviewed against. It cannot waive a critical security finding.
+
+### Changed
+
+- **Bootstrap allows exact commands for Python and TypeScript,** as it already did for .NET, instead of `Bash(python:*)`, `Bash(npm:*)`, `Bash(npx:*)` and similar. TypeScript gets the commands of the detected package manager only. In default permission mode this means more prompts for commands not on the list.
+- **The settings baseline denies the hard reset, the common forced-clean forms, `git stash drop` and `git stash clear`** (the first two were `ask`; other forced-clean flag orders still ask), and asks before `git checkout -- <path>`, `git checkout .` and `git restore`. Force push stays `ask`. Existing repos get the new rules through `mtk-doctor --fix` or `/mtk-setup --refresh`.
+- **Publish denies name real commands:** `npm`/`pnpm`/`yarn`/`bun publish`, `dotnet nuget push`, `twine upload`, `poetry publish`, `uv publish`, `cargo publish`, plus `<pm> run publish`, workspace and flag forms, and `changeset`/`lerna publish` through any runner. The old `Bash(*publish*)` also blocked `git log --grep=publish`.
+- **`/mtk-setup --refresh` offers to clean up old permission rules:** superseded `ask` rules, broad `allow` rules, and missing or over-wide publish denies. `mtk-doctor --fix` does not touch these.
+- **The generated `AGENTS.md` no longer has a Project Profile.** The framework, database and test stack are readable from the project files. An optional "What the code doesn't show" section takes its place, filled only from interview answers. A rule that a hook or deny rule enforces now also keeps one plain sentence in `AGENTS.md`, because auto mode and Project threads read the file and not the hook. Existing files are not changed.
+- **The CI review template is locked down.** Claude gets no shell: it reads a prepared folder with one diff per changed file, the pull request's files, and the rules from the base branch, so a pull request can neither widen the review's permissions nor change its rules, hide a file with `.gitattributes`, or pick an older MTK. The report's first line can now also be `VERDICT: INCOMPLETE`, when a file was not fully read. Lockfiles and binary files are named, not read. The template's header says what this does not protect against, above all people with write access. Repos that copied `pr-review.yml` or `pr-lint.yml` need to copy it again; one that records MTK 9.14.0 or older gets the toolkit's default branch and a warning.
+- **The CI lint fails when it did not run.** `scripts/ci-lint.sh` reported PASS when the linter crashed or the base ref was missing. It now fails and shows the error, so a job where this went unnoticed turns red. The base branch decides which stack and domain packs run.
+
 ### Fixed
 
+- **A branch could hide code from the CI lint.** `*.cs -diff` in its `.gitattributes`, one NUL byte, UTF-16, or a byte that is not UTF-8 kept a line or a whole file out of the check. `pre-commit-linters.sh --range` now reads all of these; on git older than 2.41 it warns that attributes still apply. `--cached` and `--head` read the same diff as before.
+- `scripts/ci-lint.sh` stopped without annotations or a summary on a finding whose text holds a `}`, such as the .NET SQL-injection rule.
 - `scripts/validate-toolkit.sh` can pass on Windows. Its line-ending check flagged every file under `hooks/`, `scripts/` and `tests/` on Git Bash, because `$'\r'` written inside `"$(...)"` becomes empty there. The search also passes `-U` now: without it Git Bash's `grep` hides the CR of a CRLF line ending, so the check would have missed real ones.
 
 ## [9.14.0] - 2026-12-15

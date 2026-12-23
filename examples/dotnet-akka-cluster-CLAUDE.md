@@ -31,14 +31,10 @@ dotnet format --verify-no-changes         # Style gate; run before every PR
 
 ---
 
-## Project Profile
+## What the code doesn't show
 
-- **Type:** Distributed actor system (Akka.NET cluster) backing regulated-software workflows
-- **Runtime:** .NET 8 LTS, Akka.NET 1.5, Akka.Hosting
-- **Persistence:** EF Core 8 (PostgreSQL), Akka.Persistence (event-sourced aggregates)
-- **Messaging:** MediatR (CQRS slices) for HTTP; Akka messages for actor-to-actor
-- **Testing:** xUnit + Akka.Hosting.TestKit + TestContainers for integration
-- **Domain:** Finance — audit-trail mandatory, money is decimal (never float/double)
+- This backs regulated finance workflows: the audit trail is a legal requirement, so a missing entry is a defect even when every test passes.
+- Akka messages are for actor-to-actor work and MediatR for HTTP slices. The split is deliberate; do not merge them.
 
 ---
 

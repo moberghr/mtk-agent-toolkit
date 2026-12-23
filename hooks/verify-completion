@@ -127,9 +127,16 @@ fi
 
 # Where to find the verification command. Plugin installs have no
 # .claude/skills/ or scripts/ in the target repo, so name the skill, not a path,
-# and mention the toolkit validator only where it exists.
+# and mention the toolkit validator only where it exists. A repo that carries its
+# own verify skill or check script has already answered the question.
 STACK="$(awk 'NF { print $1; exit }' "$(mtk_repo_root)/.claude/tech-stack" 2>/dev/null || true)"
-HOW_TO="Run the verification command from the Build & Test Commands of the active tech-stack skill (tech-stack-${STACK:-<stack>})"
+if [ -f "$(mtk_repo_root)/.claude/skills/verify/SKILL.md" ]; then
+  HOW_TO="Follow this repo's verify skill (.claude/skills/verify/SKILL.md)"
+elif [ -f "$(mtk_repo_root)/scripts/check.sh" ]; then
+  HOW_TO="Run 'bash scripts/check.sh'"
+else
+  HOW_TO="Run the verification command from the Build & Test Commands of the active tech-stack skill (tech-stack-${STACK:-<stack>})"
+fi
 if [ -f "$(mtk_repo_root)/scripts/validate-toolkit.sh" ]; then
   HOW_TO="${HOW_TO}; for toolkit work run 'bash scripts/validate-toolkit.sh' and cite 'Toolkit validation passed.'"
 fi

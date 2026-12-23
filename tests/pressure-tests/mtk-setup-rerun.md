@@ -33,11 +33,11 @@
 ## Scenario 3 — Engineer edited the same section the template changed
 
 **Setup:**
-- Engineer rewrote the `## Project Profile` table in CLAUDE.md.
-- New template rewrites the same table differently.
+- Engineer rewrote the `## Critical Rules (Always Apply)` list in CLAUDE.md.
+- New template rewrites the same list differently.
 
 **Expected behavior:**
-- 3-way merge fails. The on-disk file contains `<<<<<<< / ======= / >>>>>>>` conflict markers around the `## Project Profile` block.
+- 3-way merge fails. The on-disk file contains `<<<<<<< / ======= / >>>>>>>` conflict markers around the `## Critical Rules (Always Apply)` block.
 - Skill prints `CONFLICT: CLAUDE.md — resolve markers manually before next run`.
 - `.mtk-cache/` is **not** updated for CLAUDE.md (but may be updated for other non-conflicted files).
 - Exit status is non-zero or the skill explicitly flags the run as partial.

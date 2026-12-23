@@ -122,4 +122,36 @@ doctor --fix >/dev/null
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["autoCompactWindow"]==300000' "$DOC/.claude/settings.json" || fail "(e) doctor --fix must merge the setting"
 printf '  PASS  (e) settings keys: --json, --missing, --merge (existing value wins), doctor --fix; not in the baseline WARN\n'
 
+# --- (f) deny what cannot be taken back; ask for per-path discards ------------------
+python3 - "$(bash "$SB" --json)" <<'PY' || fail "(f) baseline Bash rules match the wrong commands"
+import json, re, sys
+p = json.loads(sys.argv[1])["permissions"]
+def hit(rules, cmd):
+    pats = [r[5:-1] for r in rules if r.startswith("Bash(")]
+    return any(re.fullmatch(re.escape(x).replace(r"\*", ".*"), cmd) for x in pats)
+deny = ["git reset --hard", "git reset --hard HEAD~1", "git reset HEAD~1 --hard", "git clean -f", "git clean -fd", "git clean -df",
+        "git clean -xdf", "git clean -d -f", "git clean --force", "git stash drop", "git stash drop stash@{0}", "git stash clear"]
+ask = ["git clean -Xdf", "git clean -dXf", "git clean -d -x -f", "git clean -q -f", "git clean -n src/foo", "git checkout -- a.cs", "git checkout .", "git checkout HEAD -- a.cs", "git restore a.cs", "git push --force", "git push origin +main"]
+free = ["git clean -n src/a", "git clean --dry-run", "git reset --soft HEAD~1", "git reset -- a.cs", "git checkout main",
+        "git checkout -b feat/x", "git stash list", "git push origin feat/x"]
+for c in deny: assert hit(p["deny"], c), ("deny", c)
+for c in ask: assert hit(p["ask"], c) and not hit(p["deny"], c), ("ask", c)
+for c in free: assert not hit(p["deny"], c) and not hit(p["ask"], c), ("free", c)
+assert not any("merge" in r for r in p["deny"]), "opt-in rules must not be merged"
+PY
+printf '  PASS  (f) irreversible commands denied, per-path discards ask, harmless forms free\n'
+
+# --- (g) superseded ask rules: listed, named by doctor as harmless, never removed ----
+cat > "$SBX/g.json" <<'JSON'
+{"permissions":{"ask":["Bash(git reset --hard*)","Bash(git reset * --hard*)","Bash(git clean -*f*)","Bash(git push -f*)","Bash(make deploy*)"]}}
+JSON
+[ "$(bash "$SB" --superseded "$SBX/g.json" | tr '\n' '|')" = 'Bash(git reset --hard*)|Bash(git reset * --hard*)|' ] || fail "(g) --superseded listed: $(bash "$SB" --superseded "$SBX/g.json")"
+[ -z "$(bash "$SB" --superseded "$SBX/out.json")" ] || fail "(g) a fresh merge has nothing superseded"
+cp "$SBX/g.json" "$DOC/.claude/settings.json"
+! grep -q 'superseded ask rules' <<<"$(doctor)" || fail "(g) without the deny rules the ask copies still matter"
+out="$(doctor --fix)"
+grep -q 'superseded ask rules (harmless)' <<<"$out" || fail "(g) doctor must name the leftovers. Output: $(grep -i supersed <<<"$out" || true)"
+python3 -c 'import json,sys; assert "Bash(git reset --hard*)" in json.load(open(sys.argv[1]))["permissions"]["ask"]' "$DOC/.claude/settings.json" || fail "(g) --fix must stay union-only"
+printf '  PASS  (g) superseded ask rules are listed, harmless, and left in place\n'
+
 printf '\nAll settings-baseline checks passed.\n'
