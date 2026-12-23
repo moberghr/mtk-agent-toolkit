@@ -234,6 +234,31 @@ for size in 65536 65600 65662; do
   done
 done
 
+# 15. Quote-heavy text just under the 4 KB limit of mtk_bs_plain. Removing the
+#     quotes with ${1//[…]/} cost 3 s of CPU per call on bash 3.2, and the gate
+#     makes several calls. The limit is on CPU time, which a busy host does not
+#     use up. (Git Bash may have no ulimit -t; its bash 5 is not the slow one.)
+cat > "$TMP/plain.sh" <<'SH'
+set -euo pipefail
+. "$1/hook-io.sh"
+. "$1/gate-backstop.sh"
+seg="docker exec app sh -c 'ls \"/data/x\" && cat /etc/hosts'"; long=""
+while [ "${#long}" -lt 3900 ]; do long="${long}${seg}"$'\n'; done
+ulimit -t 5 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10; do mtk_bs_plain "$long"; done
+# The text itself must be exactly what is left without quotes and backslashes.
+for t in "$long" '' '"' "''" '\' "r''m a\\b \"/\"" "'* ? [a] ~'" $'a\n\n"b"\n' $'\x01\x7f"\xff\xc3\xa9\''; do
+  mtk_bs_plain "$t"
+  want="$(printf '%s' "$t" | LC_ALL=C tr -d "\"'\\\\"; echo .)"
+  [ "${MTK_BS_PLAIN}." = "$want" ] || { printf 'wrong text for %q: %q\n' "$t" "$MTK_BS_PLAIN"; exit 1; }
+done
+SH
+RC=0; LC_ALL=C.UTF-8 bash "$TMP/plain.sh" "$REPO_ROOT/hooks/lib" > "$TMP/err" 2>&1 || RC=$?
+[ "$RC" -eq 0 ] || {
+  echo "FAIL: mtk_bs_plain on quote-heavy text — exit $RC (over 128: CPU limit): $(cat "$TMP/err")" >&2
+  fails=$((fails + 1))
+}
+
 if [ "$fails" -gt 0 ]; then
   echo "test-security-gate-long-command: $fails failure(s)" >&2
   exit 1
