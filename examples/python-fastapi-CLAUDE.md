@@ -33,17 +33,6 @@ uv run pytest --cov=app --cov-fail-under=80  # Coverage gate
 
 ---
 
-## Project Profile
-
-- **Type:** REST API service for [domain]
-- **Runtime:** Python 3.12, FastAPI 0.110+, Uvicorn/Gunicorn
-- **Persistence:** SQLAlchemy 2.0 (async), Alembic migrations, PostgreSQL 15
-- **Validation:** Pydantic v2 everywhere — inputs, outputs, config
-- **Testing:** pytest + pytest-asyncio + Testcontainers + httpx AsyncClient
-- **Tooling:** uv for package management, ruff for lint, pyright for types
-
----
-
 ## Critical Rules (Always Apply)
 
 ### C1 — Async & session discipline

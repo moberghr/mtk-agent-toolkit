@@ -33,18 +33,6 @@ bun run test:e2e                          # Playwright E2E
 
 ---
 
-## Project Profile
-
-- **Type:** Full-stack web app (App Router)
-- **Runtime:** TypeScript 5.4+, Next.js 15 (App Router), Node 20 LTS
-- **Persistence:** Prisma 5 (PostgreSQL), Prisma Migrate for schema
-- **API layer:** tRPC 11 for typed RPC, server actions for forms
-- **UI:** React 19, TanStack Query (client state), shadcn/ui, Tailwind 4
-- **Testing:** Vitest + Testing Library + Playwright (E2E) + MSW (HTTP mocks)
-- **Package manager:** Bun (lockfile-detected)
-
----
-
 ## Critical Rules (Always Apply)
 
 ### C1 — Type discipline

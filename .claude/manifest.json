@@ -101,6 +101,12 @@
       "action": "sync",
       "description": "Pins each tech-stack Settings Additions block: allow entries are exact commands on narrow-permissions.txt, publish denies name real publish commands"
     },
+    ".claude/references/verify-skill-template.md": {
+      "source": ".claude/references/verify-skill-template.md",
+      "target": ".claude/references/verify-skill-template.md",
+      "action": "sync",
+      "description": "Template and rules for the project verify skill that setup-bootstrap seeds from verified commands"
+    },
     "tests/hooks/test-settings-baseline.sh": {
       "source": "tests/hooks/test-settings-baseline.sh",
       "target": "tests/hooks/test-settings-baseline.sh",
