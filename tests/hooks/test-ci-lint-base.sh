@@ -77,6 +77,10 @@ start nul-byte
 printf 'x\0\n%s\n' "$KEY" > "nul byte.cs"
 hidden nul-byte "nul byte.cs"
 
+start late-nul-byte
+{ awk 'BEGIN { for (i = 0; i < 1500; i++) print "var filler = 1;" }'; printf 'var a = 1; /*\0*/ %s\n' "$KEY"; } > late.cs
+hidden late-nul-byte late.cs
+
 start utf-16
 printf '%s\n' "$KEY" | iconv -f UTF-8 -t UTF-16 > wide.cs
 hidden utf-16 wide.cs
@@ -129,6 +133,15 @@ FINANCE_RULE=FLOAT-MONEY-CS
 start deletes-config; git rm -q -r .claude; lint_sql deletes-config
 start changes-stack; printf 'python\n' > .claude/tech-stack; printf '# none\n' > .claude/domains; lint_sql changes-stack
 start adds-map; printf '. python\n' > .claude/tech-stack.map; lint_sql adds-map
+
+git checkout -q main
+git rm -q .claude/tech-stack; printf 'backend/** python\n' > .claude/tech-stack.map
+git checkout -q -b map-only; git add -A; git commit -q -m "map only"
+git checkout -q -b adds-stack
+printf 'dotnet\n' > .claude/tech-stack; printf '%s\n' "$SQL" > Repo.cs
+git add -A; git commit -q -m "add a stack"
+bash "$CI_LINT" --base map-only >/dev/null 2>&1 || fail "the branch's tech-stack was read although the base has a map"
+echo "PASS: a base with only a map decides alone"
 
 git checkout -q -b bare feature-clean
 git checkout -q -b first-setup

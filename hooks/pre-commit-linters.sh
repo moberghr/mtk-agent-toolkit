@@ -223,12 +223,18 @@ if [ "$DIFF_SOURCE" = "range" ]; then
   rm -f "$_numstat"
 fi
 
-diff_stream() {
+range_diffs() {
   "${DIFF_CMD[@]}" || return 1
   [ "${#BINARY_PATHS[@]}" -gt 0 ] || return 0
-  # Dropping the NUL bytes also turns UTF-16 text into something a rule can match.
   "${RANGE_GIT[@]}" diff --text --no-ext-diff --no-textconv --no-renames "$DIFF_RANGE" -U0 --no-color \
-    -- "${BINARY_PATHS[@]}" | LC_ALL=C tr -d '\000'
+    -- "${BINARY_PATHS[@]}"
+}
+
+diff_stream() {
+  if [ "$DIFF_SOURCE" != "range" ]; then "${DIFF_CMD[@]}"; return; fi
+  # Drop NUL bytes from both diffs: git looks for one only in the first 8000
+  # bytes, and BSD awk ends a line at it. UTF-16 text becomes readable this way.
+  range_diffs | LC_ALL=C tr -d '\000'
 }
 
 # --- Extract file:line:content for added lines ---

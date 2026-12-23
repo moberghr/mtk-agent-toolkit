@@ -32,6 +32,9 @@
 #     a PASS, and "Not reviewed" is the reviewer's own statement. Treat the verdict
 #     as advice; do not make it a required check. The lint can be one.
 #   - Lockfiles and binary files. They are named in the report, not read.
+#
+# Rules are read from AGENTS.md, CLAUDE.md and .claude/ (in any folder) and the root
+# REVIEW.md. A rule document elsewhere, such as one under docs/, is not loaded.
 
 name: MTK Review
 
@@ -154,7 +157,7 @@ jobs:
           # policy/ = the rules, from the base commit
           export GIT_INDEX_FILE="$RUNNER_TEMP/mtk-base.index"
           git read-tree "$BASE_SHA"
-          git ls-files -z -- ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' REVIEW.md .claude \
+          git ls-files -z -- ':(glob)**/AGENTS.md' ':(glob)**/CLAUDE.md' REVIEW.md ':(glob)**/.claude/**' \
             | g checkout-index -z --stdin --prefix="$W/policy/"
           unset GIT_INDEX_FILE
           for p in AGENTS.md CLAUDE.md REVIEW.md .claude/rules .claude/references/pre-commit-review-list.md; do
@@ -166,7 +169,8 @@ jobs:
 
           # One diff per file, so no file is lost behind a large one.
           # changed-files.txt: <diff file> TAB <read | skip: why | unreadable: why> TAB <path>
-          DIFF=(diff --no-ext-diff --no-textconv --no-color --no-renames)
+          # --ignore-submodules=none: .gitmodules could hide a moved submodule.
+          DIFF=(diff --no-ext-diff --no-textconv --no-color --no-renames --ignore-submodules=none)
           g "${DIFF[@]}" --numstat -z "$BASE_SHA...HEAD" > "$RUNNER_TEMP/mtk-numstat"
           TAB=$'\t'
           n=0
@@ -191,7 +195,7 @@ jobs:
                   *.pdf|*.doc|*.docx|*.xls|*.xlsx|*.ppt|*.pptx|*.odt|*.ods)
                     mark="skip: binary file" ;;
                 esac
-                if [ ! -e "$W/pr/$path" ]; then mark="skip: deleted binary file"; fi ;;
+                ;;
             esac
             # A line break in a file name must not add a line to the list.
             case "$path" in *[[:cntrl:]]*) path=$(printf '%q' "$path") ;; esac
@@ -243,7 +247,7 @@ jobs:
           - 'Not reviewed': every file marked 'unreadable', and every file marked 'read' whose diff you did not read to the end
           - 'Not read by design': the files marked 'skip'
           - 'Not checked in CI': the rubric steps that could not run
-          - 'Rules not found': the entries of policy-absent.txt"
+          - 'Rules not found': the entries of policy-absent.txt, and every rule document that a file in policy/ refers to and policy/ does not hold"
           claude -p "$PROMPT" \
             --setting-sources user \
             --strict-mcp-config \

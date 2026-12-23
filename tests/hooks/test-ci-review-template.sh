@@ -73,7 +73,12 @@ echo 'base rule' > .claude/rules/a.md
 echo '{"version": "99.1.0"}' > .claude/mtk-version.json
 echo 'class A {}' > a.cs
 echo 'removed line' > gone.txt
+printf 'x\0\n' > gone.cs
+mkdir -p pkg/.claude/rules
+echo 'base package rule' > pkg/.claude/rules/b.md
+printf '[submodule "lib"]\n\tpath = lib\n\turl = https://example.com/lib.git\n' > .gitmodules
 git add -A
+git update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,lib"
 git commit -q -m base
 BASE_SHA="$(git rev-parse HEAD)"
 export BASE_SHA
@@ -85,6 +90,9 @@ put() { # $1 = path, content on stdin
   git update-index --add --cacheinfo "100644,$(git hash-object -w --no-filters --stdin),$1"
 }
 git add .gitattributes
+printf '[submodule "lib"]\n\tpath = lib\n\turl = https://example.com/lib.git\n\tignore = all\n' > .gitmodules
+git add .gitmodules
+git update-index --add --cacheinfo "160000,2222222222222222222222222222222222222222,lib"
 echo 'class A { EVIL }' | put a.cs
 echo 'HIDDEN' | put b.cs
 printf 'x\0\nstring key;\n' | put nul.cs
@@ -101,7 +109,7 @@ echo 'open("EXECUTED", "w"); raise SystemExit' | put json.py
 for link in notes.md mtk-review.md diff; do
   git update-index --add --cacheinfo "120000,$(printf '.git/config' | git hash-object -w --stdin),$link"
 done
-git rm -q --cached gone.txt
+git rm -q --cached gone.txt gone.cs
 git commit -q -m "change things"
 cp "$REPO/.git/config" "$SANDBOX/config.before"
 # What a checkout leaves in the working directory for the version step.
@@ -158,13 +166,14 @@ if grep -q . <(find "$W" -name .git); then fail "the review folder holds a .git"
 # Every committed file is exported with the committed bytes.
 while IFS= read -r -d '' entry; do
   meta="${entry%%$'\t'*}"; path="${entry#*$'\t'}"
+  case "$meta" in 160000*) continue ;; esac   # a submodule has no file to export
   [ -f "$W/pr/$path" ] || fail "pr/ has no $path"
   [ "$(git hash-object --no-filters "$W/pr/$path")" = "$(printf '%s' "$meta" | cut -d' ' -f3)" ] \
     || fail "pr/$path does not hold the committed bytes"
 done < <(git ls-tree -r -z HEAD)
 
 # Every changed file has one line and its own diff.
-changed="$(git diff --no-renames --name-only -z "$BASE_SHA...HEAD" | tr -cd '\0' | wc -c | tr -d ' ')"
+changed="$(git diff --no-renames --ignore-submodules=none --name-only -z "$BASE_SHA...HEAD" | tr -cd '\0' | wc -c | tr -d ' ')"
 [ "$(wc -l < "$W/changed-files.txt" | tr -d ' ')" = "$changed" ] || { cat "$W/changed-files.txt" >&2; fail "changed-files.txt does not have $changed lines"; }
 row() { awk -F'\t' -v p="$1" '$3 == p { print $1 "\t" $2 }' "$W/changed-files.txt"; }
 has() { # $1 = path, $2 = mark, $3 = text its diff must hold
@@ -177,6 +186,8 @@ has a.cs read '+class A { EVIL }'
 has b.cs read '+HIDDEN'
 has note.txt read '+crlf bait'
 has gone.txt read '-removed line'
+has gone.cs 'unreadable: binary content in a file that should be text' 'Binary files'
+has lib read '+Subproject commit 2222222222222222222222222222222222222222'
 has notes.md read '+.git/config'
 has web/package-lock.json 'skip: lockfile' '+{}'
 has 'logo two.PNG' 'skip: binary file' 'Binary files'
@@ -188,6 +199,7 @@ echo "PASS: every changed file is shown in full, or named with the reason"
 [ "$(cat "$W/policy/AGENTS.md")" = 'base rules' ] || fail "AGENTS.md is not the base's"
 [ "$(cat "$W/policy/pkg/AGENTS.md")" = 'base nested rules' ] || fail "the nested AGENTS.md is missing"
 [ "$(cat "$W/policy/.claude/rules/a.md")" = 'base rule' ] || fail ".claude is not the base's"
+[ "$(cat "$W/policy/pkg/.claude/rules/b.md")" = 'base package rule' ] || fail "the nested .claude/rules is missing"
 [ ! -e "$W/policy/REVIEW.md" ] || fail "the pull request's REVIEW.md became a rule"
 for p in CLAUDE.md REVIEW.md .claude/references/pre-commit-review-list.md; do
   grep -qxF "$p" "$W/policy-absent.txt" || fail "$p is not listed as absent"

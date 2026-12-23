@@ -77,7 +77,8 @@ done
 if [ "$STACK_IN_BASE" = 1 ]; then
   git init -q "$WORK/base"   # the resolver looks for the files at a repo root
   STACK="$(env -u MTK_STACK bash "$TOOLKIT_ROOT/scripts/resolve-tech-stack.sh" "$WORK/base")"
-  if [ -n "$STACK" ]; then LINT_ARGS+=(--stack "$STACK"); fi
+  # "none" has no pack. Without --stack the linter would look in the branch.
+  LINT_ARGS+=(--stack "${STACK:-none}")
 fi
 if from_base .claude/domains; then LINT_ARGS+=(--domains "$WORK/base/.claude/domains"); fi
 
