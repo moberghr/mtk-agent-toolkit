@@ -13,7 +13,7 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 - **Bootstrap allows exact commands for Python and TypeScript,** as it already did for .NET, instead of `Bash(python:*)`, `Bash(npm:*)`, `Bash(npx:*)` and similar. TypeScript gets the commands of the detected package manager only. In default permission mode this means more prompts for commands not on the list.
 - **The settings baseline denies the hard reset, the common forced-clean forms, `git stash drop` and `git stash clear`** (the first two were `ask`; other forced-clean flag orders still ask), and asks before `git checkout -- <path>`, `git checkout .` and `git restore`. Force push stays `ask`. Existing repos get the new rules through `mtk-doctor --fix` or `/mtk-setup --refresh`.
-- **Publish denies name real commands:** `npm`/`pnpm`/`yarn`/`bun publish`, `dotnet nuget push`, `twine upload`, `poetry publish`, `uv publish`, `cargo publish`, plus workspace, changeset and lerna forms. The old `Bash(*publish*)` also blocked `git log --grep=publish`.
+- **Publish denies name real commands:** `npm`/`pnpm`/`yarn`/`bun publish`, `dotnet nuget push`, `twine upload`, `poetry publish`, `uv publish`, `cargo publish`, plus `<pm> run publish`, workspace and flag forms, and `changeset`/`lerna publish` through any runner. The old `Bash(*publish*)` also blocked `git log --grep=publish`.
 - **`/mtk-setup --refresh` offers to clean up old permission rules:** superseded `ask` rules, broad `allow` rules, and missing or over-wide publish denies. `mtk-doctor --fix` does not touch these.
 
 ## [9.14.0] - 2026-12-15

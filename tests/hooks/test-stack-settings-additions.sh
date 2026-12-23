@@ -22,7 +22,12 @@ PUBLISH = {
     "python": ["twine upload dist/a", "poetry publish", "uv publish"],
     "typescript": ["npm publish", "pnpm publish", "yarn publish", "yarn npm publish", "bun publish --access public",
                    "pnpm -r publish", "pnpm --filter app publish", "npm --workspace a publish", "yarn workspace a npm publish",
-                   "npx changeset publish", "npx lerna publish", "cargo publish"],
+                   "pnpm -r publish --access public", "pnpm --recursive publish", "pnpm --filter=app publish", "pnpm -F app publish --tag next",
+                   "pnpm -C dir publish", "npm -w a publish --tag next", "npm --workspace=a publish", "npm --workspaces publish", "npm --prefix dir publish",
+                   "yarn --cwd dir publish", "bun --cwd dir publish", "yarn npm publish --access public", "yarn workspace a npm publish --access public",
+                   "yarn workspaces foreach -A npm publish", "npm run publish", "pnpm run publish", "yarn run publish", "bun run publish",
+                   "npx changeset publish", "changeset publish", "pnpm changeset publish", "yarn changeset publish", "npm exec changeset publish",
+                   "npx lerna publish", "lerna publish from-git", "pnpm exec lerna publish", "cargo publish"],
 }
 errors = []
 
@@ -34,6 +39,9 @@ def matches(rule, cmd):
     body = rule[5:-1]
     if body.endswith(":*"):
         return cmd == body[:-2] or cmd.startswith(body[:-2] + " ")
+    # A trailing " *" matches the bare command only as the rule's only wildcard.
+    if body.endswith(" *") and body.count("*") == 1 and cmd == body[:-2]:
+        return True
     return bool(re.fullmatch(re.escape(body).replace(r"\*", ".*"), cmd))
 
 if BARE & narrow:
@@ -56,7 +64,8 @@ for stack, publish in PUBLISH.items():
     for cmd in publish:
         if not any(matches(r, cmd) for r in bash_deny):
             errors.append("%s: no deny rule matches '%s'" % (stack, cmd))
-    for cmd in ("git log --grep=publish", "cat docs/publishing.md"):
+    for cmd in ("git log --grep=publish", "cat docs/publishing.md", "npm test -- publisher", "pnpm test publishing",
+                "pnpm --filter app test publishing", "yarn workspace a test publisher", "npm run build", "npm view publish"):
         if any(matches(r, cmd) for r in bash_deny):
             errors.append("%s: a deny rule blocks the harmless '%s'" % (stack, cmd))
 if errors:

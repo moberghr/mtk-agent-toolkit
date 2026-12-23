@@ -168,18 +168,31 @@ Merge a conditional bullet only when its condition holds; the package manager co
 ### deny (merge: union)
 - `Read(**/.env.production)`
 - `Read(**/.env.local)`
-- `Bash(npm publish*)` — a published version cannot be taken back. Never `Bash(*publish*)`: it also blocks `git log --grep=publish`
+- `Bash(npm publish*)` — a published version cannot be taken back. Never `Bash(*publish*)` or `Bash(npm * publish*)`: they also block `git log --grep=publish` and `npm test -- publisher`
 - `Bash(pnpm publish*)`
 - `Bash(yarn publish*)`
 - `Bash(bun publish*)`
-- `Bash(npm * publish*)` — workspace and filter forms (`pnpm -r publish`, `yarn workspace a npm publish`)
-- `Bash(pnpm * publish*)`
-- `Bash(yarn * publish*)`
-- `Bash(bun * publish*)`
-- `Bash(npx changeset publish*)` — release tools
-- `Bash(npx lerna publish*)`
-- `Bash(changeset publish*)`
+- `Bash(yarn npm publish*)` — Yarn 2 and later
+- `Bash(npm run publish*)` — a package script of that name
+- `Bash(pnpm run publish*)`
+- `Bash(yarn run publish*)`
+- `Bash(bun run publish*)`
+- `Bash(npm -* publish)` — a flag first (`pnpm -r publish`, `npm --prefix dir publish`). Two rules per form: a trailing ` *` matches the bare command only when it is the rule's only wildcard
+- `Bash(npm -* publish *)`
+- `Bash(pnpm -* publish)`
+- `Bash(pnpm -* publish *)`
+- `Bash(yarn -* publish)`
+- `Bash(yarn -* publish *)`
+- `Bash(bun -* publish)`
+- `Bash(bun -* publish *)`
+- `Bash(yarn workspace * publish)`
+- `Bash(yarn workspace * publish *)`
+- `Bash(yarn workspaces foreach * publish)`
+- `Bash(yarn workspaces foreach * publish *)`
+- `Bash(changeset publish*)` — release tools, bare or through any runner (`npx`, `pnpm`, `npm exec`)
+- `Bash(* changeset publish*)`
 - `Bash(lerna publish*)`
+- `Bash(* lerna publish*)`
 - `Bash(cargo publish*)`
 
 ### hooks (do NOT add)
