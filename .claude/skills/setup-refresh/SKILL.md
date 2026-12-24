@@ -141,6 +141,16 @@ Runs on every refresh, regardless of the plan: the settings merge only adds, so 
 
 Ask once per kind via `AskUserQuestion`, showing the exact rules removed and added. Write only what was approved and list it under `Updated`; a declined kind goes under `Preserved (untouched)`. Never remove a rule not covered by these three. Under `--non-interactive`, write nothing and list them under **Needs review**. `--dry-run` has already stopped in STEP 2: name them in its paragraph.
 
+### Dead plugin hooks
+
+Runs on every refresh, regardless of the plan. Earlier bootstraps wired MTK's hooks in the project settings through `$CLAUDE_PLUGIN_ROOT`. That variable is empty there, so each entry fails on every matching call, and the plugin already runs the same hooks. Find them:
+
+```bash
+grep -n 'CLAUDE_PLUGIN_ROOT' .claude/settings.json .claude/settings.local.json 2>/dev/null || true
+```
+
+Show the entries and ask once via `AskUserQuestion`. On approval remove exactly those hook entries, plus any event left empty, and list them under `Updated`. Every other hook stays. A decline goes under `Preserved (untouched)`; under `--non-interactive` write nothing and list them under **Needs review**. `--dry-run` has already stopped in STEP 2: name them in its paragraph.
+
 ### `CLAUDE.md` and `.claude/rules/*`
 
 Never rewritten in place, regardless of staleness reason (version-drift footer or stale dependency mentions). Compute the fresh template content as `setup-bootstrap` would, then hand it to STEP 4 — CLAUDE.md and every `.claude/rules/*.md` file always go through the diff-proposal contract, never a direct `Write`.

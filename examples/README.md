@@ -1,6 +1,8 @@
 # MTK Examples
 
-Real-world `CLAUDE.md` templates produced by `/mtk-setup` and lightly hand-edited. Use these as a reference for what your repo's `CLAUDE.md` should look like after bootstrap — or copy-paste a matching stack to get started without running setup.
+Real-world standards files produced by `/mtk-setup` and lightly hand-edited. Use them as a reference for the content of your repo's `AGENTS.md` after bootstrap — or copy a matching stack to get started without running setup.
+
+They date from when setup wrote everything into `CLAUDE.md`. Today the content goes into `AGENTS.md`, which every agent reads, and `CLAUDE.md` only imports it with a bare `@AGENTS.md` line. `user-level-CLAUDE.md` is still a `CLAUDE.md`.
 
 | Template | Stack | Domain |
 |:---|:---|:---|
@@ -11,11 +13,11 @@ Real-world `CLAUDE.md` templates produced by `/mtk-setup` and lightly hand-edite
 
 ## How to use
 
-**Option A — let `/mtk-setup` generate it.** Run `/mtk-setup` in a fresh repo. It detects your stack, audits your architecture, and produces a `CLAUDE.md` sized to your codebase. The files here show what that output typically looks like after one sprint of real use.
+**Option A — let `/mtk-setup` generate it.** Run `/mtk-setup` in a fresh repo. It detects your stack, audits your architecture, and produces an `AGENTS.md` sized to your codebase plus the `CLAUDE.md` that imports it. The files here show what that output typically looks like after one sprint of real use.
 
-**Option B — copy-paste a template.** Pick the closest match, drop it into your repo root as `CLAUDE.md`, then adjust the commands and Critical Rules to fit. Run `bash scripts/validate-toolkit.sh` to confirm it stays under the 200-line budget.
+**Option B — copy-paste a template.** Pick the closest match, save it in your repo root as `AGENTS.md`, and adjust the commands and Critical Rules to fit. Then create a `CLAUDE.md` with the single line `@AGENTS.md`.
 
-**Either way.** Never overwrite `CLAUDE.md` during plugin updates — it's in the manifest's `protected` list. Your edits survive upgrades.
+**Either way.** Plugin updates never overwrite `AGENTS.md` or `CLAUDE.md`. Your edits survive upgrades.
 
 ## Structure
 
@@ -27,4 +29,4 @@ Every template follows the same shape so skills can reliably extract context:
 4. **Critical Rules** — stack-specific rules cited by reviewers as C0.x
 5. **Standards Reference** — pointers to `.claude/rules/` and `.claude/references/`
 
-Keep each section tight. MTK enforces a 200-line budget on `CLAUDE.md` — detail belongs in `.claude/rules/` or `.claude/references/`.
+Keep each section tight: 60–80 lines is the target for a new `AGENTS.md`, 120 the cap. Detail belongs in `.claude/rules/` or `.claude/references/`.

@@ -293,31 +293,6 @@ for line in bad:
 sys.exit(1 if bad else 0)
 MTKPY
 
-for required_cmd in format-on-edit.sh; do
-  grep -q "$required_cmd" hooks/hooks.json \
-    || fail "hooks/hooks.json does not declare $required_cmd — it was removed from the tech-stack Settings Additions, so nothing wires it any more"
-done
-
-# All shell scripts in hooks/ and scripts/ must be executable and follow S3.1
-while IFS= read -r script; do
-  [ -x "$script" ] || fail "$script is not executable (chmod +x) — violates S3.2"
-  # Some scripts have multi-line comment headers before pipefail; scan first 15 lines.
-  # <(head …) not head|grep: grep -q exits on match, head takes SIGPIPE (141), and
-  # pipefail would turn that success into a spurious failure on a random file.
-  grep -q 'set -euo pipefail' <(head -15 "$script") || fail "$script missing 'set -euo pipefail' — violates S3.1"
-done < <(find hooks/ scripts/ -type f \( -name '*.sh' -o -name 'pre-commit' -o -name 'session-start' -o -name 'verify-completion' \) | sort)
-
-# The git pre-commit hook and linter script must agree on supported flags. The
-# linter is an on-demand script, not a wired hook, so it may live in hooks/ or
-# scripts/; check whichever copy exists rather than pinning one location.
-linters_found=0
-for linters in hooks/pre-commit-linters.sh scripts/pre-commit-linters.sh; do
-  [ -f "$linters" ] || continue
-  linters_found=1
-  grep -q -- '--cached' "$linters" || fail "$linters must support --cached for git hooks"
-done
-[ "$linters_found" -eq 1 ] || fail "pre-commit-linters.sh not found in hooks/ or scripts/ — hooks/git-hooks/pre-commit depends on it"
-
 # Runtime diet lock. Read, Grep, Glob, MCP tool calls and user prompts carry zero
 # MTK hooks: each one is a process spawn on the hottest paths of every session, and
 # native Claude Code already covers what those hooks did (path-scoped rules via

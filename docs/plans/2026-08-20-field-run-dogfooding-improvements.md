@@ -153,7 +153,7 @@ the same entity, there usually is no shared point — the toolkit should assume 
 with the excess machine-generated or whitespace:
 - one `npm install` rewrote **39,000 lines** of `website/package-lock.json` into a feature commit;
 - `npm run screenshots` rewrote **78 of 84** images (mostly font rasterisation) — reverted twice;
-- a 60-line addition to `InventhorContext.cs` produced a **2,013-line diff**, because it is the
+- a 60-line addition to a `DbContext` file produced a **2,013-line diff**, because it is the
   only CRLF file in `backend-server`.
 
 All three were caught by a human reading a diffstat before pushing.

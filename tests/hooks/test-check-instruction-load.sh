@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # check-instruction-load.sh reports CODEX-BYTES, SHADOWED-AGENTS,
-# GLOBS-NOT-PATHS and LOCAL-UNIGNORED (spec R9 / SC4), each on its own fixture,
+# GLOBS-NOT-PATHS, UNSCOPED-RULES and LOCAL-UNIGNORED (spec R9 / SC4), each on its own fixture,
 # and stays silent on the clean twin of every one.
 #
 # Every fixture is a fresh git repo under a mktemp -d sandbox; the real repo is
@@ -19,7 +19,7 @@ trap 'rm -rf "$SANDBOX"' EXIT
 SANDBOX="$(cd "$SANDBOX" && pwd -P)"
 export TMPDIR="$SANDBOX"
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
-unset MTK_CODEX_DOC_MAX_BYTES
+unset MTK_CODEX_DOC_MAX_BYTES MTK_UNSCOPED_RULES_MAX_BYTES
 
 fails=0
 
@@ -148,6 +148,20 @@ R="$(clean_repo)"; printf -- '---\ndescription: x\n---\nglobs: in the body is pr
 expect_silent "globs: outside the frontmatter stays silent"
 R="$(clean_repo)"; printf 'globs: no frontmatter at all\n' >"$R/.claude/rules/nofm.md"; run "$R"
 expect_silent "file without frontmatter stays silent"
+
+echo "== UNSCOPED-RULES =="
+R="$(clean_repo)"; bytes "$R/.claude/rules/a.md" 5000; bytes "$R/.claude/rules/sub/b.md" 3193; run "$R"
+expect_fires "rules without paths: over the limit together fire once" UNSCOPED-RULES .claude/rules
+if grep -qF 'a.md (5000), sub/b.md (3193)' <<<"$OUT"; then pass "names each file with its size"; else fail "names each file" "out: $OUT"; fi
+R="$(clean_repo)"; bytes "$R/.claude/rules/a.md" 5000; bytes "$R/.claude/rules/b.md" 3192; run "$R"
+expect_silent "exactly at the limit stays silent"
+R="$(clean_repo)"; { printf -- '---\npaths:\n  - "src/**"\n---\n'; printf 'a%.0s' $(seq 1 9000); } >"$R/.claude/rules/big.md"; run "$R"
+expect_silent "a large rule with paths: stays silent"
+R="$(clean_repo)"; printf '# Short\n' >"$R/.claude/rules/a.md"
+OUT="$(MTK_UNSCOPED_RULES_MAX_BYTES=0 bash "$CHECK" --root "$R" 2>/dev/null)" && RC=0 || RC=$?
+expect_fires "MTK_UNSCOPED_RULES_MAX_BYTES=0 allows none" UNSCOPED-RULES .claude/rules
+RC=0; MTK_UNSCOPED_RULES_MAX_BYTES=8k bash "$CHECK" --root "$R" >/dev/null 2>&1 || RC=$?
+if [ "$RC" -eq 2 ]; then pass "limit that is not a number → exit 2"; else fail "bad limit" "got $RC"; fi
 
 echo "== LOCAL-UNIGNORED =="
 R="$(clean_repo)"; rm "$R/.gitignore"; run "$R"

@@ -267,11 +267,11 @@ Substitute the shared references' "match existing" placeholders with scan findin
 
 ### Supporting files, hooks, ignore files, tooling & cross-agent mirrors
 
-The git pre-commit hook, CI staleness gate, skills/agents checklist, `pre-commit-review-list.md` selection, `tasks/`, the learnings seed, `.mtkignore`, `.claudeignore`, analyzer configuration, the .NET companion plugin, recommended tooling, the `.claude/mtk-version.json` stamp and cross-agent mirrors live in `.claude/references/bootstrap-supporting-files.md`. Read it now and follow it.
+The git pre-commit hook, CI staleness gate, skills/agents checklist, `pre-commit-review-list.md` selection, `tasks/`, the learnings seed, `.mtkignore`, analyzer configuration, the .NET companion plugin, recommended tooling, the `.claude/mtk-version.json` stamp and cross-agent mirrors live in `.claude/references/bootstrap-supporting-files.md`. Read it now and follow it.
 
 These bind without the read:
-- Never overwrite an existing git pre-commit hook (other than MTK's own shim or a legacy MTK symlink), `.mtkignore`, `.claudeignore` or `pre-commit-review-list.md` — skip and report.
-- Keep `tasks/lessons.md` tracked; `.mtkignore` and `.claudeignore` are committed.
+- Never overwrite an existing git pre-commit hook (other than MTK's own shim or a legacy MTK symlink), `.mtkignore` or `pre-commit-review-list.md` — skip and report.
+- Keep `tasks/lessons.md` tracked; `.mtkignore` is committed. Do not write a `.claudeignore`: Claude Code does not read one.
 - Recommended tooling and the .NET companion plugin are surfaced, never installed.
 - Cross-agent mirrors need an explicit ask — never orphan a tool a team adopted.
 - The version stamp goes to `.claude/mtk-version.json` only — never a slim `.claude/manifest.json`.

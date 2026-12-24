@@ -42,7 +42,7 @@ bun run test:e2e                          # Playwright E2E
 - **C1.4** Zod schemas own the runtime truth. DTOs are derived via `z.infer<typeof schema>`.
 
 ### C2 — Data & queries
-- **C2.1** Prisma calls must use `select` or `include` explicitly — no "fetch full row, use one field" patterns (perf reviewer flags this).
+- **C2.1** Prisma calls must use `select` or `include` explicitly — no "fetch full row, use one field" patterns (`architecture-reviewer` flags this).
 - **C2.2** N+1 via Prisma relations: use `include` with nested filters, not `Promise.all` in a `.map()`.
 - **C2.3** Money amounts are `Decimal` (Prisma `Decimal` type) — never `number`. Serialize as strings at the API boundary.
 - **C2.4** No raw SQL with template literals. Use `Prisma.sql` tagged templates or `$queryRawUnsafe` with bound params.
@@ -75,7 +75,7 @@ bun run test:e2e                          # Playwright E2E
 
 ## Standards Reference
 
-Detailed rules in `.claude/rules/` (auto-loaded):
+Detailed rules in `.claude/rules/`. Claude Code loads one when it opens a file that matches the rule's `paths:`:
 
 | File | Covers | Rules |
 |---|---|---|

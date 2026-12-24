@@ -6,7 +6,7 @@
 
 **A Claude Code plugin that enforces your team's coding standards, security policies, and review discipline on every AI-generated line — while keeping ~129K tokens of that intelligence *out* of your context until the moment it's needed. Language-agnostic workflows with pluggable tech stacks for .NET, Python, and TypeScript.**
 
-[![Version](https://img.shields.io/badge/version-7.24.0-blue.svg)](https://github.com/moberghr/mtk-agent-toolkit/releases)
+[![Version](https://img.shields.io/github/v/release/moberghr/mtk-agent-toolkit?label=version)](https://github.com/moberghr/mtk-agent-toolkit/releases)
 [![Website](https://img.shields.io/badge/website-moberghr.github.io-6d28d9.svg)](https://moberghr.github.io/mtk-agent-toolkit/)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-purple.svg)](https://claude.ai/code)
 [![.NET](https://img.shields.io/badge/.NET-8.0%2B-512BD4.svg)](https://dotnet.microsoft.com/)
@@ -83,7 +83,7 @@ MTK closes the 80% gap with four things working together:
 /mtk review before commit
 ```
 
-`/mtk-setup` detects your tech stack (`.sln` → .NET, `pyproject.toml` → Python, `package.json` → TypeScript), audits the architecture, pulls your team's coding guidelines, and generates a project-specific `CLAUDE.md`. From there, `/mtk <anything in plain English>` routes to the right workflow.
+`/mtk-setup` detects your tech stack (`.sln` → .NET, `pyproject.toml` → Python, `package.json` → TypeScript), audits the architecture, pulls your team's coding guidelines, and generates a project-specific `AGENTS.md`, which `CLAUDE.md` imports. From there, `/mtk <anything in plain English>` routes to the right workflow.
 
 ### Which command should I use?
 
@@ -91,7 +91,7 @@ There are just **two commands to remember** — `/mtk` and `/mtk-setup`. Everyth
 
 | I want to… | Run this | Under the hood |
 |:---|:---|:---|
-| Bootstrap a fresh repo | `/mtk-setup` | Detects stack, audits architecture, generates `CLAUDE.md` + `.claudeignore` |
+| Bootstrap a fresh repo | `/mtk-setup` | Detects stack, audits architecture, generates `AGENTS.md` + the `CLAUDE.md` shim |
 | Ship a new feature | `/mtk <description>` | spec → plan → TDD batches → two-stage review → evidence gate |
 | Fix a bug (1–3 files) | `/mtk fix <what's broken>` | Scope-guarded; self-escalates to `batch-fix` or `implement` if scope grows |
 | Apply a batch of small fixes | `/mtk apply these findings` | `batch-fix` — several independent fixes (>3 files, no new contract); one gate, inline, proportional review |
@@ -183,7 +183,6 @@ Failures and summary lines survive both times — only the repetition is dropped
 - **Cache-stable prefix** — the always-loaded `CLAUDE.md` carries no per-release version banner, so the prompt-cache stays warm across releases.
 - **On-demand manifest** — the ~36,000-token `manifest.json` is read only by the scripts and skills that need it, never inlined into context.
 - **Budget enforced in CI** — `validate-toolkit.sh` caps each skill description at 200 chars and the whole catalogue at ~1,750 tokens, and prints the running total on every run. Because Claude Code reserves only ~1% of context for skill metadata, this protects routing quality even on smaller-context models.
-- **`.claudeignore` at setup** — bootstrap generates a stack-aware ignore file so Claude Code natively keeps dependency and build directories out of search and reads.
 - **Deliberate resets** — `context-engineering` and `handoff` read the harness's own `/context` figure and reset at a clean phase boundary, so quality resets where you choose rather than at an auto-compaction mid-edit.
 
 ### 5 · Deterministic checks spend no model tokens
@@ -596,7 +595,7 @@ Per-feature wall-clock is slightly longer. Net throughput is dramatically higher
 <details>
 <summary><b>How is this different from writing a CLAUDE.md manually — or from other setup tools?</b></summary>
 
-Three things: (1) `/mtk-setup` generates `CLAUDE.md` from your *actual codebase*, not guesswork; (2) MTK adds workflow enforcement (planning, TDD, review, evidence gates), not just rules; (3) every generated claim is **grep-verified** against your code and downgraded if it can't be proven, and setup is a re-runnable loop (`--refresh` / `--check`), not a one-shot dump that drifts.
+Three things: (1) `/mtk-setup` generates `AGENTS.md` from your *actual codebase*, not guesswork; (2) MTK adds workflow enforcement (planning, TDD, review, evidence gates), not just rules; (3) every generated claim is **grep-verified** against your code and downgraded if it can't be proven, and setup is a re-runnable loop (`--refresh` / `--check`), not a one-shot dump that drifts.
 </details>
 
 <details>
