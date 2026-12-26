@@ -71,7 +71,7 @@ uv run pytest --cov=app --cov-fail-under=80  # Coverage gate
 
 ## Standards Reference
 
-Detailed rules in `.claude/rules/` (auto-loaded):
+Detailed rules in `.claude/rules/`. Claude Code loads one when it opens a file that matches the rule's `paths:`:
 
 | File | Covers | Rules |
 |---|---|---|

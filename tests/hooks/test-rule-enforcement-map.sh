@@ -22,6 +22,7 @@ mkdir -p .claude/rules hooks scripts
 printf '#!/usr/bin/env bash\nset -euo pipefail\n' > hooks/live-guard.sh
 printf '#!/usr/bin/env bash\nset -euo pipefail\n' > hooks/orphan-hook.sh
 printf '#!/usr/bin/env bash\nset -euo pipefail\n' > scripts/checker.sh
+printf 'print()\n' > scripts/my_probe.py
 cat > hooks/hooks.json <<'EOF'
 { "hooks": { "PreToolUse": [ { "hooks": [ { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/live-guard.sh" } ] } ] } }
 EOF
@@ -33,6 +34,7 @@ cat > .claude/rules/test-rules.md <<'EOF'
 - **S9.2** Checked by `scripts/checker.sh` before release; regenerate `checksums.sha256` after.
 - **S9.3** Enforced by `hooks/ghost-guard.sh` which was deleted long ago.
 - **S9.4** Be sensible. Use good judgment.
+- **S9.6** Checked by `scripts/my_probe.py` before release.
 - **S9.5** The orphan hook is deliberately mentioned here: orphan-hook.
 EOF
 printf '# P\n\n- **C0.1** Never do the bad thing.\n' > CLAUDE.md
@@ -46,6 +48,7 @@ case "$out" in *'WIRED   S9.2'*) : ;; *) fail "existing script enforcer must rea
 case "$out" in *'BROKEN  S9.3'*'ghost-guard.sh'*) : ;; *) fail "missing enforcer must read BROKEN. Got: $out" ;; esac
 case "$out" in *'PROSE   S9.4'*) : ;; *) fail "no-enforcer rule must read PROSE. Got: $out" ;; esac
 case "$out" in *'checksums.sh (file missing)'*) fail "checksums.sha256 must not token-match checksums.sh" ;; *) : ;; esac
+case "$out" in *'WIRED   S9.6'*) : ;; *) fail "a script name with an underscore must be read whole. Got: $out" ;; esac
 printf '  PASS  WIRED / BROKEN / PROSE verdicts with clean token boundaries\n'
 
 case "$out" in *'UNDOC'*'orphan-hook.sh'*) fail "orphan-hook is mentioned by S9.5 (spaced/stem) — must not be UNDOC" ;; *) : ;; esac

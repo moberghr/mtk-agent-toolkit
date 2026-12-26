@@ -75,7 +75,7 @@ dotnet format --verify-no-changes         # Style gate; run before every PR
 
 ## Standards Reference
 
-Detailed rules in `.claude/rules/` (auto-loaded):
+Detailed rules in `.claude/rules/`. Claude Code loads one when it opens a file that matches the rule's `paths:`:
 
 | File | Covers | Rules |
 |---|---|---|

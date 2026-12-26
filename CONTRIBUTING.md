@@ -14,7 +14,7 @@ MTK is a skills-first toolkit for disciplined AI-assisted engineering. Contribut
 
 ```mermaid
 graph LR
-    subgraph Repo["This Repo (claude-helpers)"]
+    subgraph Repo["This Repo (mtk-agent-toolkit)"]
         skills[".claude/skills/*/SKILL.md"]
         agents[".claude/agents/*.md"]
         refs[".claude/references/**/*.md"]
@@ -65,10 +65,13 @@ That is the only supported dev mode. The hooks run from `hooks/hooks.json` with 
 
 ## Architecture Model
 
-MTK has two user-facing entry points:
+MTK's user-facing entry points:
 
 - `/mtk` — natural-language router
-- `/mtk-setup` — bootstrap and audit entry point
+- `/mtk-setup` — bootstrap and audit
+- `/mtk-doctor` — install health check
+- `/lessons` — team lessons (`/promote-lesson` is a one-release alias)
+- `/mtk:implement`, `/mtk:fix`, `/mtk:batch-fix` — direct shortcuts to one workflow
 
 Everything else is composed underneath that surface:
 

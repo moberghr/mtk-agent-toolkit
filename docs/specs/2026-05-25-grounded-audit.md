@@ -76,4 +76,4 @@ The audit pipeline is thorough but unverified. Generated `CLAUDE.md`, `architect
 
 ## 5. Open decisions
 
-None — the 7 fixes from the audur feedback map 1:1 to U1–U9 and the design choices are forced by existing MTK primitives (S1.15 confidence tags, shrink-guard pattern, repomap.json).
+None — the 7 fixes from the field feedback map 1:1 to U1–U9 and the design choices are forced by existing MTK primitives (S1.15 confidence tags, shrink-guard pattern, repomap.json).

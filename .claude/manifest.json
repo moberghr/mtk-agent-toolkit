@@ -1708,7 +1708,7 @@
       "source": "hooks/git-hooks/pre-commit",
       "target": "hooks/git-hooks/pre-commit",
       "action": "sync",
-      "description": "Stable git pre-commit shim that resolves the current MTK plugin root at run time and runs the deterministic linter; reports by default, blocks only with MTK_PRECOMMIT_BLOCK=1"
+      "description": "Stable git pre-commit shim that resolves the current MTK plugin root at run time and runs the deterministic linter; blocks on a critical finding by default, MTK_PRECOMMIT_BLOCK=0 only reports"
     },
     "hooks/linter-patterns/core/secrets.txt": {
       "source": "hooks/linter-patterns/core/secrets.txt",
@@ -3580,7 +3580,7 @@
       "source": "tests/hooks/test-check-instruction-load.sh",
       "target": "tests/hooks/test-check-instruction-load.sh",
       "action": "sync",
-      "description": "Fixture-per-code test for check-instruction-load.sh (CODEX-BYTES, SHADOWED-AGENTS, GLOBS-NOT-PATHS, LOCAL-UNIGNORED), each with a clean twin that must stay silent"
+      "description": "Fixture-per-code test for check-instruction-load.sh (CODEX-BYTES, SHADOWED-AGENTS, GLOBS-NOT-PATHS, UNSCOPED-RULES, LOCAL-UNIGNORED), each with a clean twin that must stay silent"
     },
     "tests/hooks/test-guard-modes.sh": {
       "source": "tests/hooks/test-guard-modes.sh",
@@ -3628,7 +3628,7 @@
       "source": "tests/hooks/test-pre-commit-target-repo.sh",
       "target": "tests/hooks/test-pre-commit-target-repo.sh",
       "action": "sync",
-      "description": "Verifies the git pre-commit shim in a bootstrapped target repo: copy install, non-blocking default, MTK_PRECOMMIT_BLOCK=1, newest live cache version, missing linter"
+      "description": "Verifies the git pre-commit shim in a bootstrapped target repo: copy install, blocking default, MTK_PRECOMMIT_BLOCK=0, newest live cache version, missing linter"
     },
     "tests/pressure-tests/lesson-mining-rubric.md": {
       "source": "tests/pressure-tests/lesson-mining-rubric.md",

@@ -19,6 +19,10 @@ set -euo pipefail
 #   GLOBS-NOT-PATHS  A .claude/rules/**/*.md whose frontmatter has `globs:` and
 #                    no `paths:` — `globs:` is the Cursor key; Claude Code
 #                    ignores it and loads the rule never (or always).
+#   UNSCOPED-RULES   The .claude/rules/**/*.md files without `paths:` add up to
+#                    more than MTK_UNSCOPED_RULES_MAX_BYTES (default 8192).
+#                    Claude Code loads each of them into every session. A few
+#                    short always-on rules are fine, hence one total.
 #   LOCAL-UNIGNORED  CLAUDE.local.md exists and `git check-ignore` says it is
 #                    not ignored, so personal notes are one `git add .` from
 #                    being committed. Skipped outside a git repo.
@@ -40,7 +44,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-usage() { sed -n '3,39p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,44p' "$0" | sed 's/^# \{0,1\}//'; }
 
 json=0
 root=""
@@ -66,6 +70,10 @@ case "$max_bytes" in
   ''|*[!0-9]*) echo "check-instruction-load: MTK_CODEX_DOC_MAX_BYTES must be a positive integer (got '$max_bytes')" >&2; exit 2 ;;
 esac
 [ "$max_bytes" -gt 0 ] || { echo "check-instruction-load: MTK_CODEX_DOC_MAX_BYTES must be > 0" >&2; exit 2; }
+max_unscoped="${MTK_UNSCOPED_RULES_MAX_BYTES:-8192}"
+case "$max_unscoped" in
+  ''|*[!0-9]*) echo "check-instruction-load: MTK_UNSCOPED_RULES_MAX_BYTES must be a whole number (got '$max_unscoped')" >&2; exit 2 ;;
+esac
 
 resolver="$SCRIPT_DIR/resolve-constitution.sh"
 [ -f "$resolver" ] || resolver="${CLAUDE_PLUGIN_ROOT:-}/scripts/resolve-constitution.sh"
@@ -140,9 +148,10 @@ if [ -f "$root/AGENTS.md" ]; then
   fi
 fi
 
-# --- GLOBS-NOT-PATHS --------------------------------------------------------
+# --- GLOBS-NOT-PATHS, UNSCOPED-RULES ----------------------------------------
 if [ -d "$root/.claude/rules" ]; then
   rule_files="$(cd "$root" && { find .claude/rules -type f -name '*.md' 2>/dev/null || true; } | sort)"
+  unscoped=0; unscoped_files=""
   while IFS= read -r rf; do
     [ -n "$rf" ] || continue
     keys="$(awk '
@@ -154,8 +163,15 @@ if [ -d "$root/.claude/rules" ]; then
     ' "$root/$rf")"
     if [ "$keys" = "1 0" ]; then
       add GLOBS-NOT-PATHS "$rf" "frontmatter has globs: (the Cursor key) and no paths:, so Claude Code ignores the path scope; rename the key to paths:"
+    elif [ "${keys:-0 0}" = "0 0" ]; then
+      b="$(wc -c <"$root/$rf" | tr -d ' ')"
+      unscoped=$((unscoped + b))
+      unscoped_files="$unscoped_files${unscoped_files:+, }${rf#.claude/rules/} ($b)"
     fi
   done <<<"$rule_files"
+  if [ "$unscoped" -gt "$max_unscoped" ]; then
+    add UNSCOPED-RULES ".claude/rules" "files without paths: load into every session and add up to $unscoped bytes (limit $max_unscoped): $unscoped_files; give each a paths: list, or keep it short"
+  fi
 fi
 
 # --- LOCAL-UNIGNORED --------------------------------------------------------

@@ -1595,8 +1595,8 @@ fi
 
 # Instruction load: files a harness silently drops, truncates or ignores
 # (scripts/check-instruction-load.sh — Codex byte cap, AGENTS.md shadowed by
-# CLAUDE.md, Cursor `globs:` in Claude rules, CLAUDE.local.md not ignored). One
-# WARN per finding. A missing script, exit 2 (bad env, resolver missing, or a
+# CLAUDE.md, Cursor `globs:` in Claude rules, too many rules without `paths:`,
+# CLAUDE.local.md not ignored). One WARN per finding. A missing script, exit 2 (bad env, resolver missing, or a
 # sub-check that could not run with nothing found) or exit 1 with no finding
 # printed is reported as "not checked" — never as a clean result — with the
 # script's first stderr line as the reason. Exit 1 with a stderr line as well is

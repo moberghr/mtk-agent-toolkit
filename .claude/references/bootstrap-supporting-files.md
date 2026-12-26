@@ -36,7 +36,7 @@ The hook is a small, **stable shim** (`hooks/git-hooks/pre-commit` in the plugin
    ```
    **Never print that path repo-relatively.** `hooks/git-hooks/pre-commit` and `hooks/pre-commit-linters.sh` exist only in the plugin checkout, never in the bootstrapped repo, so a relative `hooks/git-hooks/pre-commit` sends the engineer hunting for a file that isn't there. The same rule binds anything written into the generated `AGENTS.md`: reference the linter by its resolved absolute path or by the resolver snippet — never as a bare repo-relative `hooks/…` path.
 
-The hook runs the resolved plugin's `pre-commit-linters.sh --cached` (< 1 second) against **this repo's** staged changes — it loads pattern packs from the plugin but diffs the repo being committed to. It is **non-blocking by default**: findings are printed and the commit proceeds. `MTK_PRECOMMIT_BLOCK=1` makes critical findings (and a linter that fails to run) block the commit. If no linter can be found it prints a one-line notice and exits 0 (never a silent pass, never a hard block for a tooling gap). Engineers bypass with `git commit --no-verify`. The full AI review (`/mtk review before commit`) remains a separate, manual step.
+The hook runs the resolved plugin's `pre-commit-linters.sh --cached` (< 1 second) against **this repo's** staged changes — it loads pattern packs from the plugin but diffs the repo being committed to. It **blocks by default**: a critical finding, or a linter that fails to run, stops the commit. `MTK_PRECOMMIT_BLOCK=0` reports both and lets the commit through. If no linter can be found it prints a one-line notice and exits 0 (never a silent pass, never a hard block for a tooling gap). Engineers bypass with `git commit --no-verify`. The full AI review (`/mtk review before commit`) remains a separate, manual step.
 
 ### CI PR Templates (optional)
 
@@ -103,31 +103,6 @@ Verify with `bash "$LS" query --phase any --max 3`. The script names its empty s
 ### .mtkignore (S1.14)
 
 Create `.mtkignore` at the repo root if missing — same syntax as `.gitignore`, single source of truth for MTK scans (audit, repomap). Idempotent: never overwrite existing. Starter content: `graphify-out/`, `docs/translations/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`. Committed so the team shares one set of exclusions.
-
-### .claudeignore (stack-aware)
-
-Create `.claudeignore` at the repo root if missing — same `.gitignore` syntax, read natively by Claude Code to keep dependency and build directories out of search/read results (a per-repo context saver, distinct from `.mtkignore`, which only MTK's own scans consume). Idempotent: never overwrite existing. Committed so the team shares one set of exclusions.
-
-The floor (all stacks) mirrors the built-in scan defaults in `hooks/lib/mtkignore.sh` — keep the two in sync. Append the stack-specific caches/outputs for the detected `.claude/tech-stack`:
-
-```bash
-if [ ! -f .claudeignore ]; then
-  {
-    # Floor — dependency/build dirs, all stacks. Keep in sync with the built-in
-    # defaults in hooks/lib/mtkignore.sh.
-    printf '%s\n' .git/ node_modules/ dist/ bin/ obj/ .venv/ venv/ __pycache__/
-    # Stack-specific caches/outputs the floor does not cover.
-    stack=""; [ -f .claude/tech-stack ] && stack="$(tr -d '[:space:]' < .claude/tech-stack)"
-    case "$stack" in
-      dotnet)     printf '%s\n' TestResults/ '*.user' ;;
-      python)     printf '%s\n' .pytest_cache/ .mypy_cache/ .ruff_cache/ '*.egg-info/' ;;
-      typescript) printf '%s\n' .next/ build/ coverage/ .turbo/ ;;
-    esac
-  } > .claudeignore
-fi
-```
-
-Report one line in STEP 5 (`generated` or `preserved (existing)`). Do NOT add `.claudeignore` to the `.gitignore` — it must be committed.
 
 ### .gitignore: `.mtk/` (always)
 

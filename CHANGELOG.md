@@ -14,6 +14,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - **Reviews follow the repo's `REVIEW.md`.** `compliance-reviewer` and `code-review-and-quality` read it from the default branch, so a change cannot rewrite the policy it is reviewed against. It cannot waive a critical security finding.
 - `tests/hooks/test-security-gate-process-count.sh` caps the number of processes `security-gate.sh` starts per command, so the count cannot creep back up. `tests/hooks/test-hook-io-decoder.sh` also holds the new in-shell JSON string reader to its reference decoder.
 - `tests/hooks/test-security-gate-prechecks.sh` runs the superset commands through `security-gate.sh` with and without its in-shell word lists and fails when a verdict differs, so a rule whose word is missing from them is found. That needs a deny case for each new rule in `tests/hooks/fixtures/security-gate-superset.cases`.
+- **The instruction load check reports rules that load into every session.** `check-instruction-load.sh` adds `UNSCOPED-RULES` when the `.claude/rules/` files without `paths:` add up to more than 8 KB (`MTK_UNSCOPED_RULES_MAX_BYTES`). `mtk-doctor` shows it as a WARN.
+- **`/mtk-setup --refresh` offers to remove dead plugin hooks.** Earlier bootstraps wired hooks in the project settings through `$CLAUDE_PLUGIN_ROOT`, which is empty there. It asks first and leaves every other hook.
 
 ### Changed
 
@@ -24,6 +26,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - **The generated `AGENTS.md` no longer has a Project Profile.** The framework, database and test stack are readable from the project files. An optional "What the code doesn't show" section takes its place, filled only from interview answers. A rule that a hook or deny rule enforces now also keeps one plain sentence in `AGENTS.md`, because auto mode and Project threads read the file and not the hook. Existing files are not changed.
 - **The CI review template is locked down.** Claude gets no shell: it reads a prepared folder with one diff per changed file, the pull request's files, and the rules from the base branch, so a pull request can neither widen the review's permissions nor change its rules, hide a file with `.gitattributes`, or pick an older MTK. The report's first line can now also be `VERDICT: INCOMPLETE`, when a file was not fully read. Lockfiles and binary files are named, not read. The template's header says what this does not protect against, above all people with write access. Repos that copied `pr-review.yml` or `pr-lint.yml` need to copy it again; one that records MTK 9.14.0 or older gets the toolkit's default branch and a warning.
 - **The CI lint fails when it did not run.** `scripts/ci-lint.sh` reported PASS when the linter crashed or the base ref was missing. It now fails and shows the error, so a job where this went unnoticed turns red. The base branch decides which stack and domain packs run.
+- **Setup no longer writes a `.claudeignore`.** Claude Code does not read that file. An existing one is left alone and can be deleted.
+- **The `instructions` and `lessons` skills say that a rule file needs `paths:`,** and the generated `AGENTS.md` says when Claude Code loads a rule. The examples now show `AGENTS.md` as the file to fill.
 
 ### Fixed
 
@@ -36,6 +40,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 - On Git Bash the gate drops every carriage return in a command, as that shell does. One inside a word (`r<CR>m`), or several between a backslash and the line break, hid the word from every rule.
 - On Git Bash the gate could hang on a file of about 64 KB that a SQL client reads (`psql -f x.txt`), and the command then ran unjudged.
 - `tests/hooks/test-security-gate-rm-table.sh` runs the gate with the `bash` on `PATH`. On Windows it started the WSL launcher instead, so every row failed.
+- **Setup said that the git pre-commit hook does not block.** It blocks on a critical finding unless `MTK_PRECOMMIT_BLOCK=0` is set.
+- `rule-enforcement-map.sh` read `my_check.sh` as `check.sh`, so a rule that names a script with an underscore could be reported as broken. `validate-toolkit.sh` no longer runs one block of checks twice.
 
 ## [9.14.0] - 2026-12-15
 
@@ -1978,7 +1984,7 @@ Warns when the resolved stack disagrees with the extensions of the files being t
 
 ## [7.29.0] - 2026-07-21
 
-Maintenance driven by field use of MTK across kvika/moberghr repos.
+Maintenance driven by field use of MTK across several repos.
 
 ### Removed — MTK Staleness Check CI action
 
