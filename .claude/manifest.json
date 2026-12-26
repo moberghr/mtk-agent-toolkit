@@ -1,6 +1,6 @@
 {
-  "version": "9.14.0",
-  "updated": "2026-12-15",
+  "version": "9.15.0",
+  "updated": "2026-12-23",
   "description": "MTK (Moberg Toolkit) \u2014 language-agnostic workflow skills with pluggable tech stacks (.NET, Python, TypeScript). Commands, agents, references, and settings for consistent AI-assisted development.",
   "source": "https://github.com/moberghr/mtk-agent-toolkit",
   "coding-guidelines": {

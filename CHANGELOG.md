@@ -4,6 +4,8 @@ All notable changes to MTK are documented here. Format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [9.15.0] - 2026-12-23
+
 ### Added
 
 - **`mtk-doctor` checks permission rules and auto mode.** The `security` section WARNs on a broad `permissions.allow` rule (`Bash(npm:*)`, `Bash(python *)`, `Bash(*)`), on an allow rule that matches a command that cannot be taken back (`Bash(git push*)`), and on an `autoMode` list in `~/.claude/settings.json` without `"$defaults"`, which replaces Claude Code's built-in rules. `--fix` changes none of them, and a rule that may hold a token is not printed.
