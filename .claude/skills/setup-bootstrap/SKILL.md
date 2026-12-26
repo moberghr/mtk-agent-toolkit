@@ -31,7 +31,7 @@ Compliance with constitution rules degrades as the instruction count grows, and 
 
 1. **Root AGENTS.md: target 60–80 lines, hard cap 120.** Detail goes to `.claude/rules/` or a hook. The `CLAUDE.md` shim is ~20 lines with no rule text.
 2. **Trigger-action rules with the reason attached** (`When X, do Y — because Z`). Write prohibitions only for constraints the codebase actually enforces (the counter-example gate in STEP 3 decides). No `IMPORTANT:` / `YOU MUST` markers: they cause over-triggering.
-3. **Mechanize what you can.** A rule a hook or the `settings.json` deny list enforces is not repeated in AGENTS.md.
+3. **Mechanize what you can.** Put a rule in a hook, a `settings.json` deny rule or a CI check when one can enforce it, and keep one plain sentence with its reason in AGENTS.md: auto mode and Project threads read that file, not the hook.
 4. **No aspirational rules, no list-of-everything.** Every rule comes from an observed pattern or failure in this codebase; omit what the model can read from the code.
 
 ## File Preservation Policy (non-destructive contract — read before writing anything)
@@ -182,7 +182,7 @@ Derive the globs from the directories the rule's own sections cite. A rule with 
 - Flag conflicts: "⚠️ Guideline says X, but codebase does Y. Standardize on: [recommendation]".
 - Point at `.claude/references/` files instead of copying them.
 - **Live references over restated facts.** Versions, dependency lists and package-manager choice are pointed at (`see \`package.json\``), not restated; build/test command lines stay inline. `@`-import only files of ≤~50 lines — never a manifest or lockfile.
-- **Cache-stable ordering:** invariants (Critical Rules, Standards Reference, Tech Stack commands) first; volatile state (project profile, monorepo layout) last, so the prompt prefix stays cacheable.
+- **Cache-stable ordering:** invariants (Critical Rules, Standards Reference, Tech Stack commands) first; volatile state (what the code doesn't show, monorepo layout) last, so the prompt prefix stays cacheable.
 
 ## STEP 3.5a: Verify Generated References
 
@@ -202,6 +202,8 @@ It checks backtick-spanned path claims, `.csproj` existence, framework versions 
 
 Unless `--no-verify-commands`, verify the exact build/test/format commands before writing the Tech Stack section. Command assembly, the `verify-commands.sh` call and outcome handling — including the branch for a missing verifier or non-JSON output — live in `.claude/references/command-verification.md`. Read it now and follow it. Report `N verified, N unverified, N skipped` (or the skip reason) in STEP 5.
 
+**Project verify skill.** Prepare `.claude/skills/verify/SKILL.md` per `.claude/references/verify-skill-template.md`: Claude Code runs a project skill of that name before each commit. It is written with the other generated files, after the STEP 3.5b preview gate (which lists it) and the STEP 3.5c scan. Never overwrite an existing one, never write a list-only test command into it, and report `seeded`, `preserved (existing)` or the skip reason in STEP 5.
+
 ## STEP 3.5b: Preview Gate (if `--preview`)
 
 With `--preview`, write nothing yet: the plan table and the `AskUserQuestion` confirmation live in `.claude/references/preview-gate.md`. Read it now and follow it.
@@ -216,7 +218,7 @@ Before **any** write of a generated file, stage it and scan it, in every mode:
 TMP=$(mktemp)
 # write content to $TMP, then:
 bash scripts/secret-scan.sh "$TMP" || { echo "secret-scan blocked write of <filename>"; rm -f "$TMP"; exit 1; }
-mv "$TMP" "<target-path>"
+mkdir -p "$(dirname "<target-path>")" && mv "$TMP" "<target-path>"
 ```
 
 On a non-zero exit: print the offending `<file>:<line>: <pattern>` lines, abort the whole bootstrap, and point the engineer at the audit output or guidelines for the leak. `MTK_SECRET_SCAN_SKIP=1` bypasses the scan for a confirmed false positive only; log the bypass prominently in STEP 5.
@@ -265,11 +267,11 @@ Substitute the shared references' "match existing" placeholders with scan findin
 
 ### Supporting files, hooks, ignore files, tooling & cross-agent mirrors
 
-The git pre-commit hook, CI staleness gate, skills/agents checklist, `pre-commit-review-list.md` selection, `tasks/`, the learnings seed, `.mtkignore`, `.claudeignore`, analyzer configuration, the .NET companion plugin, recommended tooling, the `.claude/mtk-version.json` stamp and cross-agent mirrors live in `.claude/references/bootstrap-supporting-files.md`. Read it now and follow it.
+The git pre-commit hook, CI staleness gate, skills/agents checklist, `pre-commit-review-list.md` selection, `tasks/`, the learnings seed, `.mtkignore`, analyzer configuration, the .NET companion plugin, recommended tooling, the `.claude/mtk-version.json` stamp and cross-agent mirrors live in `.claude/references/bootstrap-supporting-files.md`. Read it now and follow it.
 
 These bind without the read:
-- Never overwrite an existing git pre-commit hook (other than MTK's own shim or a legacy MTK symlink), `.mtkignore`, `.claudeignore` or `pre-commit-review-list.md` — skip and report.
-- Keep `tasks/lessons.md` tracked; `.mtkignore` and `.claudeignore` are committed.
+- Never overwrite an existing git pre-commit hook (other than MTK's own shim or a legacy MTK symlink), `.mtkignore` or `pre-commit-review-list.md` — skip and report.
+- Keep `tasks/lessons.md` tracked; `.mtkignore` is committed. Do not write a `.claudeignore`: Claude Code does not read one.
 - Recommended tooling and the .NET companion plugin are surfaced, never installed.
 - Cross-agent mirrors need an explicit ask — never orphan a tool a team adopted.
 - The version stamp goes to `.claude/mtk-version.json` only — never a slim `.claude/manifest.json`.

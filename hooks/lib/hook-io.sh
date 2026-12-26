@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# This file's directory, without a process: every hook sources this file, and on
+# Git Bash each $(…) costs 25-90 ms. A path with no `/` (sourced by bare name, or
+# a backslash path) takes the old route.
+case "${BASH_SOURCE[0]}" in
+  */*) _mtk_lib="${BASH_SOURCE[0]%/*}" ;;
+  *) _mtk_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" ;;
+esac
+
 # Re-export shrink-guard helpers so any hook sourcing hook-io gets mtk_guarded_write.
 # shellcheck source=shrink-guard.sh
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/shrink-guard.sh"
+. "${_mtk_lib}/shrink-guard.sh"
 
 # Python found by running it (Git Bash/Cygwin only; a no-op elsewhere). Absent
 # lib (older partial install) => plain python3.
 # shellcheck source=python-resolve.sh
-_mtk_pyres="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/python-resolve.sh"
-if [ -f "$_mtk_pyres" ]; then . "$_mtk_pyres"; fi
-unset _mtk_pyres
+if [ -f "${_mtk_lib}/python-resolve.sh" ]; then . "${_mtk_lib}/python-resolve.sh"; fi
+unset _mtk_lib
 
 # Shared helpers for Claude Code hook payload parsing and session-scoped state.
 # Supports both legacy flat payloads ({"command": ...}) and nested tool_input
@@ -97,13 +104,40 @@ sys.stdout.buffer.write(b"".join(out))
   fi
 }
 
+# mtk_read_payload_var: the payload into $MTK_PAYLOAD, with no process when it
+# is under 72 KB (security-gate.sh; three processes cost 0.1-1 s on Git Bash).
+# `read -N` reads a pipe in blocks. Bash before 5 gets `read -d '' -n`, one byte
+# at a time, and only 4 KB of it. Anything longer continues with
+# mtk_read_payload, which picks up where the builtin stopped, inside the same
+# time limit (counted from the shell's start).
+# A payload that is cut off (timeout, or no closing brace) is left empty: the
+# caller fails closed on empty, and half a command must not be judged as whole.
+mtk_read_payload_var() { # [$1=seconds, a whole number]
+  local LC_ALL=C rc=0 left
+  MTK_PAYLOAD=""
+  if [ "${BASH_VERSINFO[0]}" -ge 5 ]; then
+    IFS= read -r -N 73728 -t "${1:-4}" MTK_PAYLOAD 2>/dev/null || rc=$?
+  else
+    IFS= read -r -d '' -n 4096 -t "${1:-4}" MTK_PAYLOAD 2>/dev/null || rc=$?
+  fi
+  # 0: that many bytes read, or a NUL (dropped, as $(cat) does): more may follow.
+  if [ "$rc" -eq 0 ]; then
+    left=$(( ${1:-4} - SECONDS )); [ "$left" -ge 1 ] || left=1
+    MTK_PAYLOAD="${MTK_PAYLOAD}$(mtk_read_payload "$left")"
+  elif [ "$rc" -gt 128 ]; then
+    MTK_PAYLOAD=""
+  fi
+  case "${MTK_PAYLOAD%"${MTK_PAYLOAD##*[![:space:]]}"}" in *'}') ;; *) MTK_PAYLOAD="" ;; esac
+  return 0
+}
+
 # Same bounded read for hooks that must not spawn python (a python start is
 # ~30-60ms; hooks on frequent events cannot afford it on stock macOS, which has
 # no timeout binary). Tiers: timeout, gtimeout, then the bash builtin
 # `read -d '' -t <secs>`, which reads to EOF under the same deadline. bash 3.2
 # takes whole seconds only, so a fractional bound is rounded down (minimum 1).
 # On timeout the payload is empty, exactly as with mtk_read_payload.
-# mtk_read_payload itself stays unchanged: security-gate depends on it.
+# mtk_read_payload itself stays unchanged: mtk_read_payload_var continues with it.
 mtk_read_payload_nopy() {
   local secs="${1:-4}" buf=""
   if command -v timeout >/dev/null 2>&1; then
@@ -187,7 +221,16 @@ mtk_deny() {
   # bodies), so a huge or ANSI-laced tool_input must not bloat or corrupt the
   # message. Control bytes stripped (newline/tab kept); length bounded high
   # enough that a full rule-file delivery is never truncated.
-  reason="$(printf '%s' "$reason" | tr -d '\000-\010\013\014\016-\037\177' | head -c "${MTK_DENY_MAX_CHARS:-20000}")"
+  # A short reason (the usual case) is cleaned by the shell itself: a deny that
+  # is late has to get out before the harness timeout. Bash 3.2 is super-linear
+  # on this substitution, so a long one still goes through tr.
+  if [ "${#reason}" -le 1024 ] && [ -z "${MTK_DENY_MAX_CHARS:-}" ]; then
+    local LC_ALL=C _ctl=$'[\001-\010\013\014\016-\037\177]'
+    reason="${reason//$_ctl/}"
+    while [[ $reason == *$'\n' ]]; do reason="${reason%$'\n'}"; done
+  else
+    reason="$(printf '%s' "$reason" | tr -d '\000-\010\013\014\016-\037\177' | head -c "${MTK_DENY_MAX_CHARS:-20000}")"
+  fi
   printf '%s\n' "$reason" >&2
   {
     printf '⚠ This denial applies to THIS call only. Any tool calls batched with it were CANCELLED — re-issue them separately.\n'
@@ -664,6 +707,54 @@ mtk_extract_command() {
   mtk_extract_tool_field "$payload" "command"
 }
 
+# mtk_extract_string_var PAYLOAD KEY: the value mtk_extract_json_string would
+# give, into $MTK_VALUE, with no process. Returns 1 without a verdict (payload
+# over 72 KB, or 16 KB before bash 5; key absent; value unterminated; it ends in
+# four newlines or a CR); the caller
+# then asks awk. Works on 1 KB at a time, so an escape does not copy the rest. Same
+# rules as emit_value above: first occurrence of the key; \n \t \r \" \\ \/ \b \f
+# decoded, any other escape kept with its backslash; trailing newlines dropped,
+# as $(…) does. tests/hooks/test-hook-io-decoder.sh compares the two.
+mtk_extract_string_var() {
+  local LC_ALL=C rest pre part="" piece out="" max=16384 re="\"$2\"[[:space:]]*:[[:space:]]*\"(.*)\$"
+  MTK_VALUE=""
+  [ "${BASH_VERSINFO[0]}" -lt 5 ] || max=73728
+  [ "${#1}" -le "$max" ] || return 1
+  # Git Bash's awk drops a CR before a raw line break; leave those to it.
+  case "$1" in *$'\r\n'*) return 1 ;; esac
+  [[ $1 =~ $re ]] || return 1
+  rest="${BASH_REMATCH[1]}"
+  while [ -n "$rest" ]; do
+    part="${part}${rest:0:1024}"; rest="${rest:1024}"; piece=""
+    while :; do
+      pre="${part%%[\"\\]*}"; piece="${piece}${pre}"; part="${part:${#pre}}"
+      case "$part" in
+        '') break ;;
+        '"'*) break 2 ;;
+        '\') break ;;   # cut inside an escape: the next KB completes it
+        '\n'*) piece="${piece}"$'\n' ;;
+        '\t'*) piece="${piece}"$'\t' ;;
+        '\r'*) piece="${piece}"$'\r' ;;
+        '\b'*) piece="${piece}"$'\b' ;;
+        '\f'*) piece="${piece}"$'\f' ;;
+        '\"'*|'\\'*|'\/'*) piece="${piece}${part:1:1}" ;;
+        *) piece="${piece}${part:0:2}" ;;
+      esac
+      part="${part:2}"
+    done
+    out="${out}${piece}"; piece=""
+  done
+  # Only the closing quote leaves something in $part (or a cut-off escape).
+  case "$part" in '"'*) ;; *) return 1 ;; esac
+  out="${out}${piece}"
+  # Each strip copies the text, so a long run of them is left to awk as well.
+  case "$out" in *$'\n\n\n\n') return 1 ;; esac
+  while [[ $out == *$'\n' ]]; do out="${out%$'\n'}"; done
+  # Git Bash's $(…) also drops a CR before the last newline; leave that to awk.
+  case "$out" in *$'\r') return 1 ;; esac
+  MTK_VALUE="$out"
+}
+
 mtk_extract_file_path() {
   local payload="$1"
   local key
@@ -970,7 +1061,7 @@ mtk_command_is_verification() {
         if (b == "go" && a1 == "test") return 1
         if (b == "cargo" && (a1 == "test" || a1 == "build" || a1 == "check")) return 1
       }
-      if (clean(w) ~ /(^|\/)scripts\/(validate-toolkit|run-benchmarks|mtk-verify-run)\.sh$/) return 1
+      if (clean(w) ~ /(^|\/)scripts\/(validate-toolkit|run-benchmarks|mtk-verify-run|check)\.sh$/) return 1
       return 0
     }
     function judge(seg,   n, t, k, w) {
@@ -1157,7 +1248,7 @@ mtk_verification_scope() {
   for tok in $cmd; do
     if [ "$seen_runner" -eq 0 ]; then
       case "$tok" in
-        *pytest*|*mypy*|*tsc*|*ruff*|*vitest*|*jest*|test|tests|check|*validate-toolkit.sh|*run-benchmarks.sh|*mtk-verify-run.sh)
+        *pytest*|*mypy*|*tsc*|*ruff*|*vitest*|*jest*|test|tests|check|*validate-toolkit.sh|*run-benchmarks.sh|*mtk-verify-run.sh|scripts/check.sh|*/scripts/check.sh)
           seen_runner=1 ;;
       esac
       continue

@@ -37,6 +37,8 @@ AGENTS.md is the canonical constitution: every harness the team uses reads it, a
 
 **Decision rule:** If unsure, start with `/mtk fix <description>`. If the change grows beyond 3 files, switch to `/mtk <feature description>` (routes to implement). Set `MTK_AUTO_PROCEED=1` in `.claude/settings.local.json` `env` to skip the Phase 2.5 prompt on safe plans (see `.claude/references/orchestration-gates.md`).
 
+**Without the MTK plugin** (another harness, or a cloud session where it is not enabled): the commands above do not exist. Follow the Critical Rules below and run the Tech Stack build and test commands before calling work done.
+
 ---
 
 ## Tech Stack
@@ -53,37 +55,6 @@ For framework-specific build/test commands and patterns, see the `tech-stack-{st
 
 ---
 
-## Project Profile
-
-[Generate based on scan findings — adapt fields per stack]
-
-For dotnet:
-- **Framework:** .NET — version per `<csproj TargetFramework>` (pointer, not restated — F8)
-- **Data layer:** [EF Core / Dapper / Data API / etc.]
-- **Patterns:** [MediatR/CQRS, Result pattern, FluentValidation, etc.]
-- **Hosting:** [Lambda / ECS / App Service / etc.]
-- **Database:** [PostgreSQL / SQL Server / etc.]
-- **Test stack:** [xUnit/NUnit + Moq/NSubstitute + InMemory/SQLite/TestContainers]
-
-For python:
-- **Framework:** [Django / FastAPI / Flask / etc.]
-- **Python version:** see `pyproject.toml` / `.python-version` (pointer, not restated — F8)
-- **Data layer:** [SQLAlchemy / Django ORM / Tortoise / etc.]
-- **Test stack:** [pytest / unittest, mocking framework]
-- **Hosting:** [Lambda / ECS / docker / etc.]
-
-For typescript:
-- **Framework:** [React / Next.js / Tauri / Express / Fastify / Hono / NestJS / etc.]
-- **Package manager:** [from `.claude/tech-stack-pm` — bun / pnpm / yarn / npm]
-- **Build tool:** [Vite / Next / tsup / Rollup / Tauri / etc.]
-- **Data layer:** [Prisma / Drizzle / TypeORM / Kysely / none (client-only) / etc.]
-- **State / data fetching:** [TanStack Query / SWR / tRPC / Zustand / Redux / etc.]
-- **Test stack:** [Vitest / Jest / Playwright / RTL / MSW / etc.]
-- **Hosting:** [Vercel / Cloudflare Workers / AWS Lambda / Tauri desktop binary / etc.]
-- **Tauri sidecar:** [Yes — `src-tauri/Cargo.toml` present / No]
-
----
-
 ## Critical Rules (Always Apply)
 
 These are the highest-impact rules — the ones most commonly violated or most damaging when broken. Full detailed standards live in `.claude/rules/`.
@@ -94,14 +65,14 @@ These are the highest-impact rules — the ones most commonly violated or most d
 - Use trigger-action form with the reason attached: `When X, do Y — because Z`. State a prohibition (`Never Z without W — because …`) only for a constraint the codebase actually enforces.
 - Describe the wanted behavior rather than enumerating failures.
 - Do not add `IMPORTANT:` / `YOU MUST` markers: current models weight the constitution closely, so markers cause over-triggering and rigid behavior instead of compliance.
-- If a rule can be enforced by a hook, `settings.json` deny-list, or pre-commit-review-list, put it there and leave it out of this list.
+- If a hook, a `settings.json` deny rule or a CI check can enforce the rule, enforce it there **and** keep one plain sentence here with its reason. Auto mode's classifier and Project threads read this file, not the hook.
 - Every rule must point to a concrete failure mode in this codebase — no aspirational rules.]
 
 ---
 
 ## Standards Reference
 
-Detailed rules in `.claude/rules/` (auto-loaded by Claude Code):
+Detailed rules in `.claude/rules/`. Claude Code loads one when it opens a file that matches the rule's `paths:`:
 
 | File | Covers | Rules |
 |---|---|---|
@@ -122,6 +93,10 @@ Full reference docs (read on-demand by skills and review agents):
 - `.claude/references/decisions.md` — ADR-lite decision log (append-only)
 - `.claude/references/domain-finance.md` — Finance domain supplement, incl. the security baseline (when `.claude/domains` lists `finance`)
 - Stack-specific references listed in the `tech-stack-{stack}` skill's `## Reference Files` (MTK plugin)
+
+## What the code doesn't show
+
+[Optional. Fill it only from interview answers: invisible conventions, compliance scope, business meaning behind a design, a decision that looks wrong but is deliberate. One line each, with its reason. Never list the framework, data layer, patterns, database, hosting or test stack: an agent reads those from the project files. No such answer → omit this section and its heading.]
 
 ## Output Style
 
@@ -149,7 +124,7 @@ The project constitution lives in AGENTS.md — read that file. This one only im
 
 ## Claude Code only
 
-- `.claude/rules/*.md` are auto-loaded by Claude Code; other harnesses must read them explicitly.
+- Claude Code loads a `.claude/rules/*.md` file when you open a file that matches its `paths:`; other harnesses must read them explicitly.
 - Keep every rule in AGENTS.md, never here: the default `claude-md-or-agents-md` mode reads this file and ignores AGENTS.md entirely — the bare `@AGENTS.md` import above is what makes it reachable — while `claude-md-and-agents-md` loads both and de-duplicates the imported file. Rule text placed in this shim is therefore duplicated in one mode and lost in the other.
 - MTK ships as a Claude Code plugin — upgrade through the plugin manager, not from this repo.
 ````

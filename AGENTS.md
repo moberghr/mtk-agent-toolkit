@@ -1,13 +1,11 @@
-# claude-helpers — MTK Standards
+# mtk-agent-toolkit — MTK Standards
 
 > Canonical instructions for every AI coding agent working in this repo — Claude Code, Codex CLI,
 > Cursor, Copilot, Windsurf, OpenCode and anything else that reads `AGENTS.md`. `CLAUDE.md` is a
-> shim that imports this file; the tool-specific mirrors under `.github/` and `.windsurf/` point here.
+> shim that imports this file.
 >
 > Version history and per-release notes: see CHANGELOG.md. (Kept out of this file so the always-loaded prefix stays prompt-cache-stable across releases.)
->
 > This file + `.claude/rules/` are the source of truth for AI agents.
-> Detailed standards live in `.claude/rules/`. Reference docs live in `.claude/references/` (shared) and per-stack subdirectories of it.
 
 ---
 
@@ -18,7 +16,7 @@
 | First-time repo setup | `/mtk-setup` | Bootstrap — detects tech stack, pulls guidelines, generates AGENTS.md (plus the CLAUDE.md shim) and the architecture-principles reference |
 | Re-run audit | `/mtk-setup --audit` | Refresh the generated architecture-principles reference after architectural change |
 | Merge multi-repo audits | `/mtk-setup --merge` | Unify per-repo audits in `.claude/references/audits/` into a team-wide doc |
-| Everything else | `/mtk <description>` | Natural language — routes to fix / batch-fix / implement / pre-commit-review / repo-health / instructions / mtk-doctor |
+| Everything else | `/mtk <description>` | Natural language — routes to one of the workflow skills in the decision rule below |
 | Run a known workflow directly | `/mtk:implement`, `/mtk:fix` or `/mtk:batch-fix` | Skip the router when you already know the workflow — same skill the router would load |
 | Periodic readiness check | `/mtk repo-health` or `bash scripts/repo-health-score.sh` | 9-asset action checklist + PR review mining (last 10 merged PRs) |
 | Validate toolkit | `bash scripts/validate-toolkit.sh` | Before every commit — structural check of manifest, plugin.json, and skill anatomy |
@@ -27,7 +25,7 @@
 | Mine lessons from past sessions | `/lessons mine` | Sweep recent session transcripts for durable lesson/memory candidates (reject-by-default rubric, suggest-only) |
 | Tune MTK behaviour (hooks, rigor, budgets, thresholds) | `MTK_*` environment variables | Full table of every knob, its default and effect: `.claude/references/env-knobs.md` |
 
-**Decision rule for `/mtk`:** Say what you want in plain English. The router picks the right workflow skill — fix / batch-fix / implement / pre-commit-review / code-review-and-quality / brainstorming / spec-driven-development / repo-health / research-context / instructions / lessons / mtk-doctor / handoff.
+**Decision rule for `/mtk`:** Say what you want in plain English. The router picks the right workflow skill — fix / batch-fix / implement / pre-commit-review / code-review-and-quality / brainstorming / spec-driven-development / repo-health / research-context / prior-work-check / instructions / lessons / mtk-doctor / handoff.
 
 **Updates:** MTK is a Claude Code plugin — use the plugin manager to upgrade. There is no in-repo update command.
 
@@ -38,6 +36,8 @@
 ```bash
 bash scripts/validate-toolkit.sh                            # structure + manifest (before every commit)
 bash scripts/run-fixtures.sh                                # router + workflow fixtures
+bash tests/hooks/test-<name>.sh                             # regression test of one hook or script; CI runs all of tests/hooks/
+bash scripts/run-benchmarks.sh                              # after a hook, script or linter change; CI does not run it
 claude plugin eval . --tag smoke --scaffold --allow-tools Bash Write Edit --trust-plugin   # behavioural evals (model calls; see evals/README.md)
 bash scripts/mtk-doctor.sh                                  # install health check (--json, --fix)
 ```
@@ -54,8 +54,7 @@ Releases regenerate `checksums.sha256` via `bash scripts/generate-checksums.sh` 
 - **Type:** Claude Code plugin / shared toolkit
 - **Languages:** Markdown (skills, agents, references), Bash (hooks, scripts), JSON (manifest, settings, plugin)
 - **Distribution:** Claude Code plugin marketplace via `.claude-plugin/plugin.json`
-- **Version tracking:** `.claude/manifest.json` + `.claude-plugin/plugin.json` (must stay in sync)
-- **Test approach:** `scripts/validate-toolkit.sh` (structural) + `tests/pressure-tests/` (adversarial behavioral)
+- **Test approach:** `scripts/validate-toolkit.sh` (structural) + `tests/hooks/` (hook and script regression) + `tests/pressure-tests/` (adversarial behavioral)
 - **Target audience:** Engineering teams building serious software (.NET first-class, Python supported, more stacks pluggable; finance domain supplement included)
 - **Tech stack architecture:** Workflow skills are language-agnostic; per-stack context lives in `tech-stack-{name}` skills loaded via `.claude/tech-stack`
 
@@ -79,11 +78,11 @@ Releases regenerate `checksums.sha256` via `bash scripts/generate-checksums.sh` 
 Detailed rules live in `.claude/rules/`: `toolkit-structure.md` (S1.x, manifest/organization/naming),
 `skill-authoring.md` (S2.x), `hooks-and-scripts.md` (S3.x), `git-workflow.md` (S4.x), `verification-and-proof.md`
 (S5.x). Rules are path-scoped by their `paths:` frontmatter; Claude Code loads one when a matching file is touched.
+`git-workflow.md` loads only for release files (manifest, plugin files, CHANGELOG): read it before any commit, push or merge.
 
 Reference docs are read on demand: shared ones in `.claude/references/` (`domain-finance.md`,
-`implement-review-lanes.md`, `env-knobs.md`), and
-per-stack ones under `.claude/references/{stack}/`, listed canonically in the active tech stack
-skill's `## Reference Files`.
+`implement-review-lanes.md`, `env-knobs.md`), and per-stack ones under `.claude/references/{stack}/`,
+listed canonically in the active tech stack skill's `## Reference Files`.
 
 ---
 
@@ -101,7 +100,8 @@ Everything else is a **routed workflow skill** reached through `/mtk`, or a **mo
 The canonical route list is the `/mtk` decision rule above.
 
 The active tech stack is recorded in `.claude/tech-stack`; every entry-point skill and agent reads
-it in Phase 0 and loads the matching `tech-stack-{stack}` skill. No such file ⇒ run `/mtk-setup`.
+it in Phase 0 and loads the matching `tech-stack-{stack}` skill. No such file in a target repo ⇒ run
+`/mtk-setup`. This checkout has none and is never set up: use Build & Test above.
 
 Review is two-stage: Stage 1 (`compliance-reviewer`, plus `silent-failure-hunter` on
 error-handling diffs) gates Stage 2 (`test-reviewer`, `architecture-reviewer`).

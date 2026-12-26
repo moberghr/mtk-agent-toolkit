@@ -14,12 +14,12 @@ Auto-detection captures WHAT is in the codebase. It cannot capture the team's im
 **Rules for the interview:**
 - Keep it short. 7 static questions max, plus up to 3 adaptive questions from audit ambiguities (10 total ceiling). If the engineer pushes back or seems unsure, accept "skip" as a valid answer.
 - Do NOT ask anything you can answer from the scan (e.g., "what's your test framework" — you already know).
-- Frame for answers you can convert into trigger-action rules.
+- Ask for the reason behind each answer: a rule with its reason is followed better than a bare prohibition.
 - Record answers; integrate into Step 3 output.
 
 **Question set (adapt wording per stack):**
 
-1. **Top failure modes** — "What are the 2–3 things AI assistants (or junior engineers) get wrong most often in this codebase?" Convert each answer into a `WHEN X, DO NOT Y` rule.
+1. **Top failure modes** — "What are the 2–3 things AI assistants (or junior engineers) get wrong most often in this codebase?" Write each answer as the wanted behavior with its reason (`When X, do Y — because Z`), not as a list of prohibitions.
 
 2. **Hard nevers** — "What should an AI **never** do in this repo without explicit approval?" Examples to prompt with: "touch migrations / modify financial state without audit trail / change auth middleware / drop caches / skip the review step". These become the top Critical Rules (§0.x).
 
@@ -44,7 +44,7 @@ Phrasing pattern: "The codebase splits on `<claim>`: `<form A>` (N/M) vs `<form 
 **What to do with answers:**
 - Each `hard never` → top of Critical Rules, stated with its reason (no `IMPORTANT:` prefix — see the phrasing rules in `root-agents-md-template.md`).
 - Each `top failure mode` → rule in the relevant `.claude/rules/` file (e.g., failure about EF queries → `data-layer.md`).
-- Each `invisible convention` → `project-specific.md`.
+- Each `invisible convention` → `project-specific.md`; one that matters in most tasks also gets a line in AGENTS.md's `## What the code doesn't show`.
 - Compliance answers → fold into `security.md` with `§1.x` numbering.
 - Definition-of-done answers → AGENTS.md's verification guidance (what "done" means for this repo) and `.claude/rules/project-specific.md`.
 - Product purpose answer → persisted under answer key `product_purpose`; seeds `.claude/references/product.md` (STEP 3.8).

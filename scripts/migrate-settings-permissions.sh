@@ -10,10 +10,10 @@ set -euo pipefail
 # effect. Moving it wholesale would silently switch on rules nobody ever ran
 # with — `Bash(python:*)`, `Bash(npx:*)`, `Bash(curl:*)`, `Write`, `Bash(*)`. So
 # only entries on the narrow allow-list in hooks/lib/narrow-permissions.txt
-# (shared with hooks/merge-settings.sh) move automatically: dotnet
-# build/test/format, npm/pnpm/yarn test/build/lint, pytest, ruff check/format,
-# mypy, tsc, git status/diff/log. Every other entry stays in allowedTools (still
-# inert) and is printed as needing a manual decision.
+# (shared with hooks/merge-settings.sh) move automatically: the exact build,
+# test, lint and format commands of each stack, plus git status/diff/log. Every
+# other entry stays in allowedTools (still inert) and is printed as needing a
+# manual decision.
 #
 # Usage:
 #   bash scripts/migrate-settings-permissions.sh [--check] [settings.json ...]

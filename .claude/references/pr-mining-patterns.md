@@ -56,9 +56,9 @@ Scanned <N> merged PRs on '<default-branch>'.
 
 Found <K> candidate `[MINED:feedback]` phrase(s). Suggest-only — review and edit before promoting into `architecture-principles.md`.
 
-| Phrase | Occurrences | PRs |
-|---|---:|---|
-| <phrase> | <count> | #<n>, #<m> |
+| Phrase | Occurrences | PRs | Enforce in |
+|---|---:|---|---|
+| <phrase> | <count> | #<n>, #<m> | <test, lint rule, deny rule or review line> |
 ```
 
 **JSON (`--json`):**
@@ -68,7 +68,7 @@ Found <K> candidate `[MINED:feedback]` phrase(s). Suggest-only — review and ed
   "status": "ok|skipped",
   "scanned_prs": 10,
   "phrases": [
-    { "phrase": "add a regression test", "count": 4, "prs": [21, 22, 23] }
+    { "phrase": "add a regression test", "count": 4, "prs": [21, 22, 23], "enforce": "test" }
   ]
 }
 ```
@@ -79,8 +79,9 @@ Status `skipped` is emitted with `phrases: []` when `gh` is missing or unauthent
 
 1. Run `bash scripts/pr-review-mine.sh --prs 10` (default) or via `/mtk repo-health`.
 2. Review each candidate phrase. Many will be too vague to become rules — discard them.
-3. For phrases worth keeping, manually add a line to `.claude/references/architecture-principles.md` with the tag `[MINED:feedback]` and cite the PR numbers as evidence.
-4. The mined principle is treated like any other audit principle for drift checks.
+3. Decide where each one is enforced. `Enforce in` is a guess from the wording: `test` when it mentions tests, `deny rule` for push, publish or deploy, `lint rule` for rename, prefer, avoid, use or remove, otherwise `review line`. A test, lint rule or deny rule stops the comment from recurring; prose only asks. Add it there first.
+4. For phrases that stay a review line, manually add a line to `.claude/references/architecture-principles.md` with the tag `[MINED:feedback]` and cite the PR numbers as evidence.
+5. The mined principle is treated like any other audit principle for drift checks.
 
 ## Why suggest-only
 

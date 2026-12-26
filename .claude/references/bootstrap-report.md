@@ -31,8 +31,9 @@ Generated/Updated:
   ✓ .claude/references/pre-commit-review-list.md — [generated with N items | already exists, skipped]
   ✓ .claude/references/product.md — [generated | preserved (existing)]
   ✓ .claude/references/decisions.md — [seeded | preserved (existing)]
+  ✓ .claude/skills/verify/SKILL.md — [seeded | preserved (existing) | not written: reason]
   ✓ .claude/settings.json — merged [N] stack-specific entries
-  ✓ Git pre-commit hook: [installed (non-blocking; MTK_PRECOMMIT_BLOCK=1 blocks) | refreshed | ⚠️ existing hook found, skipped]
+  ✓ Git pre-commit hook: [installed (blocks on critical findings; MTK_PRECOMMIT_BLOCK=0 makes it advisory) | refreshed | ⚠️ existing hook found, skipped]
   ✓ Tool prerequisites: [all found | ⚠️ N missing — see details above]
   ✓ Command verification: [N verified, N unverified, N skipped | skipped via --no-verify-commands]
   [if any unverified:]

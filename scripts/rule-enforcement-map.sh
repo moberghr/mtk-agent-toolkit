@@ -87,7 +87,7 @@ enforcers_in() { # $1 = text
   printf '%s\n' "$1" | awk '
     {
       s = $0
-      while (match(s, /(hooks\/(lib\/)?|scripts\/)?[a-z][a-z0-9-]+\.(sh|py)/)) {
+      while (match(s, /(hooks\/(lib\/)?|scripts\/)?[a-z][a-z0-9_-]+\.(sh|py)/)) {
         tok = substr(s, RSTART, RLENGTH)
         nxt = substr(s, RSTART + RLENGTH, 1)
         if (nxt !~ /[a-zA-Z0-9.]/) print tok

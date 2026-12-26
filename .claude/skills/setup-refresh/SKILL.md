@@ -131,6 +131,26 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/settings-baseline.sh" --merge .claude/settin
 
 The merge is `hooks/merge-settings.sh`'s union: every existing key and rule stays, only the missing baseline rules are added. Hand the temp copy to STEP 4 as `fresh`. `.claude/settings.json` is protected and engineer-owned, so it is always proposed, never overwritten: show the missing rules as one hunk per list (`permissions.deny`, `permissions.ask`) and any missing baseline settings keys (`settings\t<key>: <value>` lines, e.g. `autoCompactWindow`) as their own `settings` hunk via `AskUserQuestion`, write the approved ones with `--merge` (without `--out`), and report them under `Updated`. A declined hunk is listed under `Preserved (untouched)` with "engineer kept the current rules"; under `--non-interactive` nothing is written and every missing rule lands under **Needs review**. A row marked `unknown` (helper missing, invalid JSON) is reported as is — never hand-edit the file to work around it.
 
+### Old permission rules
+
+Runs on every refresh, regardless of the plan: the settings merge only adds, so rules earlier MTK versions wrote stay behind. Build one list per kind from `.claude/settings.json`:
+
+1. **Superseded `ask` rules:** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/settings-baseline.sh" --superseded .claude/settings.json`. Harmless; removal is tidying.
+2. **Broad `allow` rules:** `Bash(python:*)`, `Bash(npm:*)`, `Bash(npx:*)` and the like, as `mtk-doctor` names them. Propose replacing them with the exact entries of the active stack skill's `### allow`.
+3. **Publish denies:** each `Bash(...)` bullet of the active stack skill's `### deny` the file lacks. Where the file has `Bash(*publish*)`, propose the exact publish denies in its place: the wildcard also blocks `git log --grep=publish`.
+
+Ask once per kind via `AskUserQuestion`, showing the exact rules removed and added. Write only what was approved and list it under `Updated`; a declined kind goes under `Preserved (untouched)`. Never remove a rule not covered by these three. Under `--non-interactive`, write nothing and list them under **Needs review**. `--dry-run` has already stopped in STEP 2: name them in its paragraph.
+
+### Dead plugin hooks
+
+Runs on every refresh, regardless of the plan. Earlier bootstraps wired MTK's hooks in the project settings through `$CLAUDE_PLUGIN_ROOT`. That variable is empty there, so each entry fails on every matching call, and the plugin already runs the same hooks. Find them:
+
+```bash
+grep -n 'CLAUDE_PLUGIN_ROOT' .claude/settings.json .claude/settings.local.json 2>/dev/null || true
+```
+
+Show the entries and ask once via `AskUserQuestion`. On approval remove exactly those hook entries, plus any event left empty, and list them under `Updated`. Every other hook stays. A decline goes under `Preserved (untouched)`; under `--non-interactive` write nothing and list them under **Needs review**. `--dry-run` has already stopped in STEP 2: name them in its paragraph.
+
 ### `CLAUDE.md` and `.claude/rules/*`
 
 Never rewritten in place, regardless of staleness reason (version-drift footer or stale dependency mentions). Compute the fresh template content as `setup-bootstrap` would, then hand it to STEP 4 — CLAUDE.md and every `.claude/rules/*.md` file always go through the diff-proposal contract, never a direct `Write`.

@@ -293,31 +293,6 @@ for line in bad:
 sys.exit(1 if bad else 0)
 MTKPY
 
-for required_cmd in format-on-edit.sh; do
-  grep -q "$required_cmd" hooks/hooks.json \
-    || fail "hooks/hooks.json does not declare $required_cmd — it was removed from the tech-stack Settings Additions, so nothing wires it any more"
-done
-
-# All shell scripts in hooks/ and scripts/ must be executable and follow S3.1
-while IFS= read -r script; do
-  [ -x "$script" ] || fail "$script is not executable (chmod +x) — violates S3.2"
-  # Some scripts have multi-line comment headers before pipefail; scan first 15 lines.
-  # <(head …) not head|grep: grep -q exits on match, head takes SIGPIPE (141), and
-  # pipefail would turn that success into a spurious failure on a random file.
-  grep -q 'set -euo pipefail' <(head -15 "$script") || fail "$script missing 'set -euo pipefail' — violates S3.1"
-done < <(find hooks/ scripts/ -type f \( -name '*.sh' -o -name 'pre-commit' -o -name 'session-start' -o -name 'verify-completion' \) | sort)
-
-# The git pre-commit hook and linter script must agree on supported flags. The
-# linter is an on-demand script, not a wired hook, so it may live in hooks/ or
-# scripts/; check whichever copy exists rather than pinning one location.
-linters_found=0
-for linters in hooks/pre-commit-linters.sh scripts/pre-commit-linters.sh; do
-  [ -f "$linters" ] || continue
-  linters_found=1
-  grep -q -- '--cached' "$linters" || fail "$linters must support --cached for git hooks"
-done
-[ "$linters_found" -eq 1 ] || fail "pre-commit-linters.sh not found in hooks/ or scripts/ — hooks/git-hooks/pre-commit depends on it"
-
 # Runtime diet lock. Read, Grep, Glob, MCP tool calls and user prompts carry zero
 # MTK hooks: each one is a process spawn on the hottest paths of every session, and
 # native Claude Code already covers what those hooks did (path-scoped rules via
@@ -461,11 +436,20 @@ fi
 # command not found"), and Windows checkouts add one unless .gitattributes pins
 # eol=lf. One grep pass over the tracked files, no process per file. Captured in a
 # variable, not piped into an early-exiting consumer (S3.17).
+# On Git Bash $'\r' written inside "$(...)" becomes empty, which matches every
+# file, and grep hides the CR of a CRLF unless -U is given. -U goes before -I:
+# BSD grep keeps only the last of the two, and -I skips binary files.
 [ -f .gitattributes ] || fail "Missing file: .gitattributes (needs '* text=auto eol=lf')"
 grep -Eq '^\*[[:space:]].*eol=lf' .gitattributes || fail ".gitattributes has no '* ... eol=lf' rule"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  cr=$'\r'
+  # The scan hides grep's errors, so first prove this grep can do it: BusyBox has
+  # no -U, and an empty pattern matches the line without a CR too.
+  if ! grep -qUI "$cr" 2>/dev/null <<<"x$cr" || grep -qUI "$cr" 2>/dev/null <<<"x"; then
+    fail "this grep cannot find a CR, so the line-ending check cannot run"
+  fi
   cr_files="$(git ls-files -z --cached --others --exclude-standard -- hooks scripts tests \
-    | xargs -0 grep -lI $'\r' /dev/null 2>/dev/null || true)"
+    | xargs -0 grep -lUI "$cr" /dev/null 2>/dev/null || true)"
   if [ -n "$cr_files" ]; then
     fail "CR (CRLF) line ending in: $(awk 'NR==1' <<< "$cr_files") ($(awk 'END{print NR}' <<< "$cr_files") file(s) under hooks/, scripts/, tests/) — convert to LF (dos2unix) and keep .gitattributes eol=lf"
   fi

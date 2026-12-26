@@ -170,6 +170,16 @@ for rec in records:
         phrase_counts[key]["count"] += 1
         phrase_counts[key]["prs"].add(pr)
 
+# Where the check could live. A first guess from the wording; repo-health's reader corrects it.
+def enforce_in(words):
+    if {"test", "tests", "mock", "stub", "assert", "coverage"} & set(words):
+        return "test"
+    if {"push", "publish", "deploy"} & set(words):
+        return "deny rule"
+    if words[0] in {"rename", "prefer", "avoid", "use", "remove"}:
+        return "lint rule"
+    return "review line"
+
 # Keep phrases with >=2 occurrences AND seen across >=2 distinct PRs
 # (one ranty PR with the same comment 5 times doesn't make a rule).
 keep = []
@@ -179,6 +189,7 @@ for key, val in phrase_counts.items():
             "phrase": key,
             "count": val["count"],
             "prs": sorted(val["prs"]),
+            "enforce": enforce_in(key.split()),
         })
 keep.sort(key=lambda x: (-x["count"], x["phrase"]))
 print(json.dumps(keep))
@@ -205,8 +216,8 @@ fi
 
 echo "Found $PHRASE_COUNT candidate \`[MINED:feedback]\` phrase(s). Suggest-only — review and edit before promoting into \`architecture-principles.md\`."
 echo ""
-echo "| Phrase | Occurrences | PRs |"
-echo "|---|---:|---|"
+echo "| Phrase | Occurrences | PRs | Enforce in |"
+echo "|---|---:|---|---|"
 RENDER_SCRIPT=$(mktemp)
 cat > "$RENDER_SCRIPT" <<'PYEND'
 import json, sys
@@ -214,7 +225,7 @@ data = json.loads(sys.stdin.read())
 BT = chr(96)
 for p in data:
     prs = ", ".join("#" + str(n) for n in p["prs"])
-    print("| " + BT + p["phrase"] + BT + " | " + str(p["count"]) + " | " + prs + " |")
+    print("| " + BT + p["phrase"] + BT + " | " + str(p["count"]) + " | " + prs + " | " + p["enforce"] + " |")
 PYEND
 echo "$RESULT" | python3 "$RENDER_SCRIPT"
 rm -f "$RENDER_SCRIPT"

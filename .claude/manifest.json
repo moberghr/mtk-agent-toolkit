@@ -1,6 +1,6 @@
 {
-  "version": "9.14.0",
-  "updated": "2026-12-15",
+  "version": "9.15.0",
+  "updated": "2026-12-23",
   "description": "MTK (Moberg Toolkit) — language-agnostic workflow skills with pluggable tech stacks (.NET, Python, TypeScript). Commands, agents, references, and settings for consistent AI-assisted development.",
   "source": "https://github.com/moberghr/mtk-agent-toolkit",
   "coding-guidelines": {
@@ -46,6 +46,18 @@
       "target": ".claude/skills/lessons/SKILL.md",
       "action": "sync",
       "description": "Team lessons lifecycle skill with capture, mine, refresh and promote modes over tasks/lessons.md and the learnings store; user-invocable as /lessons"
+    },
+    ".claude/references/verify-skill-template.md": {
+      "source": ".claude/references/verify-skill-template.md",
+      "target": ".claude/references/verify-skill-template.md",
+      "action": "sync",
+      "description": "Template and rules for the project verify skill that setup-bootstrap seeds from verified commands"
+    },
+    "scripts/merge-gate-check.sh": {
+      "source": "scripts/merge-gate-check.sh",
+      "target": "scripts/merge-gate-check.sh",
+      "action": "sync",
+      "description": "Read-only merge gate report for repo-health: CI on pull requests, required status check and pull request, CODEOWNERS coverage (pass/fail/unknown)"
     },
     "scripts/settings-baseline.sh": {
       "source": "scripts/settings-baseline.sh",
@@ -598,7 +610,7 @@
       "source": "hooks/git-hooks/pre-commit",
       "target": "hooks/git-hooks/pre-commit",
       "action": "sync",
-      "description": "Stable git pre-commit shim that resolves the current MTK plugin root at run time and runs the deterministic linter; reports by default, blocks only with MTK_PRECOMMIT_BLOCK=1"
+      "description": "Stable git pre-commit shim that resolves the current MTK plugin root at run time and runs the deterministic linter; blocks on a critical finding by default, MTK_PRECOMMIT_BLOCK=0 only reports"
     },
     "hooks/linter-patterns/core/secrets.txt": {
       "source": "hooks/linter-patterns/core/secrets.txt",

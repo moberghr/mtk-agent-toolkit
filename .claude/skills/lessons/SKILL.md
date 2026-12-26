@@ -83,7 +83,7 @@ Record a team lesson while the session is still live. Do not capture every minor
    - The same rule already exists: add nothing. If the existing wording is weaker, capture the sharper version with `--supersedes <old-id>`.
    - The new lesson contradicts an existing one: capture it with `--supersedes`.
 5. **Confirm, then write.** `tasks/lessons.md` is committed team text. Show the engineer the title, rule and why, and write only after they confirm. Use the write block with `--source correction` or `--source golden-path`.
-6. **Escalate a recurring rule.** Once the same rule has been captured 3+ times, propose it for `AGENTS.md` or `.claude/rules/` and cite the earlier entries as evidence.
+6. **Escalate a recurring rule.** Once the same rule has been captured 3+ times, propose it for `AGENTS.md`, or for a `.claude/rules/` file whose `paths:` match the code it is about, and cite the earlier entries as evidence.
 
 ## Mode: mine
 
@@ -147,7 +147,7 @@ Move a rule from Claude Code's native memory into `tasks/lessons.md`. A team tha
    - Put the memory's original date in the body as provenance.
    - Pass `--confidence high` only when the rule was actually verified.
 5. **Retire the original.** A rule kept in two stores drifts. MTK does not own the memory directory, so **never change a memory file without approval**. Show the engineer the path and ask whether to delete it. If they keep it, replace its body with one line: `Promoted to team lessons — see tasks/lessons.md § <title>`.
-6. **Point foundational rules at the constitution.** If the rule is architectural, a security constraint, or a correction that keeps recurring, say it may belong in `AGENTS.md` or `.claude/rules/` rather than in the lessons file.
+6. **Point foundational rules at the constitution.** If the rule is architectural, a security constraint, or a correction that keeps recurring, say it may belong in `AGENTS.md`, or in a `.claude/rules/` file with matching `paths:`, rather than in the lessons file.
 7. **Offer a contribute-back PR (optional, default no).** It shares the lesson with every MTK repo through `moberghr/mtk-agent-toolkit`. Only offer it; never push without being asked. If the engineer accepts:
    - Anonymize first. Every item below must pass:
      - [ ] no client, customer or internal repo names (use a generic role such as "a payments service")

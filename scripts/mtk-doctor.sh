@@ -683,6 +683,14 @@ else
     1) record WARN permissions "missing baseline permission rules or settings" "$(grep -c "$(printf '\t')" <<<"$bl_out" || true) rule(s)/setting(s) absent from .claude/settings.json: $(awk -F'\t' 'NF==2{printf "%s %s; ", $1, $2}' <<<"$bl_out")— run with --fix, or /mtk-setup --refresh to review them" ;;
     *) record WARN permissions "permission baseline not checked" "settings-baseline.sh --missing exited $bl_rc: $(awk 'NR==1' <<<"$bl_out")" ;;
   esac
+  # Leftover ask copies of rules the baseline now denies. Only informative, and only
+  # once every deny is in place: without the deny the ask copy still does the work.
+  if [ "$bl_rc" -eq 0 ]; then
+    bl_old="$(bash "$DOCTOR_BASELINE" --superseded .claude/settings.json 2>/dev/null | tr '\n' ' ' || true)"
+    if [ -n "$bl_old" ]; then
+      record PASS permissions "superseded ask rules (harmless)" "deny rules now cover these and are evaluated first: ${bl_old}— /mtk-setup --refresh offers to remove them"
+    fi
+  fi
 fi
 
 # All shell scripts in hooks/ must have set -euo pipefail (S3.1)
@@ -1293,6 +1301,53 @@ def packages(base, args):
     last = skipped[-1:] if skipped and SPEC_OK.match(skipped[-1]) else []
     return kind, last, False
 
+# --- permission rules ---
+# Runners that execute whatever follows them: a wildcard right after one approves
+# arbitrary code. `npm test:*` and the other exact commands are not in this set.
+RUNNERS = {"python", "python3", "node", "deno", "ruby", "perl", "bash", "sh", "zsh", "npm", "npx", "pnpm", "yarn",
+           "bun", "bunx", "pip", "pip3", "pipx", "poetry", "uv", "uvx", "cargo", "npm run", "npm exec", "pnpm run",
+           "pnpm exec", "pnpm dlx", "yarn run", "yarn dlx", "bun run", "poetry run", "uv run", "pwsh", "powershell",
+           "sudo", "env", "xargs", "timeout", "nohup", "nice", "time"}
+IRREVERSIBLE = ("git push origin main", "git push --force origin main", "git reset --hard HEAD", "git clean -fd",
+                "git stash drop", "git stash clear", "npm publish", "pnpm publish", "yarn publish", "yarn npm publish", "bun publish", "cargo publish", "dotnet nuget push a.nupkg",
+                "twine upload dist/a", "poetry publish", "uv publish", "gh pr merge 1", "dotnet ef database drop", "rm -rf a")
+TOKENISH = re.compile(r"sk-|gh[a-z]_|github_pat_|xox[a-z]-|glpat-|AKIA")
+
+def rule_rx(body):
+    if body.endswith(":*") or body.endswith(" *"):
+        return re.escape(body[:-2]).replace(r"\*", ".*") + r"( .*)?"
+    return re.escape(body).replace(r"\*", ".*")
+
+def matched(rules, cmd):
+    for r in rules:
+        m = re.fullmatch(r"Bash\((.*)\)", r, re.S) if isinstance(r, str) else None
+        if r == "Bash" or (m and re.fullmatch(rule_rx(m.group(1).strip()), cmd, re.S)):
+            return True
+    return False
+
+def rule_kind(rule, guarded):
+    """broad, irreversible or None for one permissions.allow entry. guarded = the same
+    file's deny and ask rules: both are evaluated before allow."""
+    if rule in ("Bash", "PowerShell", "PowerShell(*)"):
+        return "broad"
+    m = re.fullmatch(r"Bash\((.*)\)", rule, re.S)
+    if not m:
+        return None
+    body = m.group(1).strip()
+    stem = re.sub(r"(:\*| ?\*)$", "", body)
+    # "python -c", "npx -y": flags alone still leave the code to the wildcard.
+    runner = " ".join(w for w in stem.split() if not w.startswith("-"))
+    if body.startswith("*") or (stem != body and (stem == "" or runner in RUNNERS)):
+        return "broad"
+    hit = [c for c in IRREVERSIBLE if re.fullmatch(rule_rx(body), c, re.S)]
+    return "irreversible" if any(not matched(guarded, c) for c in hit) else None
+
+def show_rules(rules):
+    # A rule can carry a token (a push URL, a header): echo only plain short ones.
+    ok = [r for r in rules if re.fullmatch(r"[A-Za-z0-9 .:*()_/-]{1,40}", r) and not TOKENISH.search(r)]
+    text = ", ".join(ok[:3]) or "(not shown)"
+    return text + (" and %d more" % (len(rules) - 3) if len(ok) > 3 else "")
+
 def shape(label, key, detail="the value has an unexpected type"):
     emit("WARN", "%s: unexpected shape for %s — not checked" % (label, key), detail)
 
@@ -1321,6 +1376,29 @@ for path, label, kind in files:
         if isinstance(perms, dict) and perms.get("defaultMode") == "bypassPermissions":
             emit("WARN", "%s: permissions.defaultMode is bypassPermissions" % label,
                  "every tool call runs without a prompt; current Claude Code honours this only from ~/.claude/settings.json, older versions from any settings file — remove it or use acceptEdits")
+        allow = perms.get("allow") if isinstance(perms, dict) else None
+        if allow is not None and not isinstance(allow, list):
+            shape(label, "permissions.allow")
+        guarded = [r for k in ("deny", "ask") for r in ((perms or {}).get(k) if isinstance(perms, dict) and isinstance(perms.get(k), list) else [])]
+        kinds = {"broad": [], "irreversible": []}
+        for r in allow if isinstance(allow, list) else []:
+            k = rule_kind(r, guarded) if isinstance(r, str) else None
+            if k:
+                kinds[k].append(r)
+        if kinds["broad"]:
+            emit("WARN", "%s: %d broad allow rule(s) approve arbitrary code" % (label, len(kinds["broad"])),
+                 "%s — allow exact commands instead" % show_rules(kinds["broad"]))
+        if kinds["irreversible"]:
+            emit("WARN", "%s: %d allow rule(s) match a command that cannot be taken back" % (label, len(kinds["irreversible"])),
+                 "%s — it runs with no prompt or classifier check; narrow it" % show_rules(kinds["irreversible"]))
+        # Claude Code does not read autoMode from project settings, so only the user file counts.
+        auto = data.get("autoMode") if label.startswith("~") else None
+        if auto is not None and not isinstance(auto, dict):
+            shape(label, "autoMode")
+        for k in sorted(auto, key=str) if isinstance(auto, dict) else []:
+            if isinstance(auto[k], list) and "$defaults" not in auto[k]:
+                emit("WARN", "%s: autoMode.%s has no \"$defaults\"" % (label, clean(k)),
+                     "the list replaces Claude Code's built-in rules instead of adding to them — add \"$defaults\" to it")
         if data.get("skipDangerousModePermissionPrompt") is True:
             emit("WARN", "%s: skipDangerousModePermissionPrompt is true" % label,
                  "the bypass-permissions warning is suppressed — remove the key")
@@ -1384,7 +1462,7 @@ for path, label, kind in files:
 if not read and not out:
     emit("PASS", "no user settings or MCP config to check", "none of .claude/settings.json, .claude/settings.local.json, .mcp.json or ~/.claude/settings.json exists")
 elif not out:
-    emit("PASS", "user settings and MCP config: no findings", "%d file(s) read; checked permission-bypass keys, MCP auto-approval, npx/bunx/uvx/pipx launchers, literal secrets in env/headers, plain-http URLs" % read)
+    emit("PASS", "user settings and MCP config: no findings", "%d file(s) read; checked bypass keys, allow rules, autoMode, MCP auto-approval, package launchers, literal secrets, plain-http URLs" % read)
 print("\n".join(out))
 PY
   SEC_OUT="$(python3 -I -c "$SEC_PY" "$DOCTOR_PROJECT_DIR" "$HOME" 2>/dev/null || true)"
@@ -1517,8 +1595,8 @@ fi
 
 # Instruction load: files a harness silently drops, truncates or ignores
 # (scripts/check-instruction-load.sh — Codex byte cap, AGENTS.md shadowed by
-# CLAUDE.md, Cursor `globs:` in Claude rules, CLAUDE.local.md not ignored). One
-# WARN per finding. A missing script, exit 2 (bad env, resolver missing, or a
+# CLAUDE.md, Cursor `globs:` in Claude rules, too many rules without `paths:`,
+# CLAUDE.local.md not ignored). One WARN per finding. A missing script, exit 2 (bad env, resolver missing, or a
 # sub-check that could not run with nothing found) or exit 1 with no finding
 # printed is reported as "not checked" — never as a clean result — with the
 # script's first stderr line as the reason. Exit 1 with a stderr line as well is
